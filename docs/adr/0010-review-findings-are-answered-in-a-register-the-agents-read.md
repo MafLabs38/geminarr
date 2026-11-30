@@ -23,3 +23,5 @@ Four review agents read every pull request (and CodeQL and SonarQube read the co
 - The job cannot know the level an agent gave: it is the author's word in the heading, so the maintainer reads the table. A false entry is a breach of the protocol, not a gap in the check.
 - Making `review-decisions` (and the other checks) a *required* check is a setting of `repos/geminarr.yaml` in the template repository, done once these jobs pass.
 - The agents are models and still judge differently from one run to the next: the register reduces the noise, it does not remove it.
+
+*Update of 2026-11-30 ([ADR 0028](0028-the-review-agents-come-from-review-kit-and-follow-its-rules.md)): the checker and its tests are `MafLabs38/review-kit`'s, at the commit `review-decisions.yml` pins; the approvers are still read from the base branch; the levels are blocking, to fix and nit, and the older ones are still read.*
