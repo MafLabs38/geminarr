@@ -1,0 +1,10 @@
+# Geminarr: notes for the security reviewer
+
+What matters in this project (the rules of review-kit decide the levels; the threat model is `docs/THREAT-MODEL.md`). Geminarr holds **the signed-in session of a Google account** (a browser profile) and reads someone's private conversations: it is the most sensitive container of its family. Read `CLAUDE.md` (rules 2, 5, 9, 10) and `docs/SPEC.md` §7 and §11.
+
+- **The session (the crown jewel)**: the browser profile, its cookies and any token stay inside the profile volume with restrictive permissions; never in a log line, an error message, an API response, a health page, a crash dump, a backup in the clear, a command line, an environment dump, or a request to Mnemarr. The disconnect action really destroys it. The browser visits only the assistant's own pages (no redirect to a third party followed blindly); no extension, no sync, no saved passwords.
+- **Authentication and access control**: every page and API call authenticated, the live view and its input channel included; the live view cannot be opened by a cross-site page (origin and CSRF checks, WebSocket origin); the key sent to Mnemarr is ingest-only and stored with restrictive permissions; rate limits on the login-related endpoints.
+- **Secrets in conversations**: masking before anything leaves the container (private keys, tokens, credentials in addresses, `PASSWORD=…`); conversation content in logs.
+- **Untrusted content**: conversation text and the assistant's pages are data; the reader never executes or follows anything found in a page; text rendered by the UI is escaped.
+- **Egress**: a server-side request whose target comes from configuration (the Mnemarr address, the web product's address); a new destination is justified and documented in `docs/network.md`.
+- **Resources and container**: bounded uploads, batches, queues, browser pages and contexts on a small host; non-root, read-only root file system, dropped capabilities, no service-account token, no extra port; the browser's sandbox and privileges stated and minimal; files created with sensible permissions, the profile excluded from clear backups.
