@@ -5,7 +5,7 @@
 ## What is protected
 
 1. **The browser profile**: the session of a Google account. Whoever holds it is that account, 2-step verification included.
-2. **The Mnemarr key** (ingest-only, bound to the machine).
+2. **The Mnemarr key** (ingest-only, bound to the machine) and **the extension's token** (`EXTENSION__TOKENFILE`): whoever holds it can push turns that Mnemarr stores as real.
 3. **The conversations** in flight (the outbox) and, in Mnemarr, at rest.
 4. The operator's session on Geminarr's page.
 
