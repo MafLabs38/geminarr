@@ -108,6 +108,13 @@ async function openConversation(id, anchored) {
 async function closeTab(tabId) {
   await chrome.storage.session.remove([workTabKey(tabId), probeTabKey(tabId)]);
   await chrome.tabs.remove(tabId).catch(() => {});
+  await reloadWhenIdle();
+}
+
+// A new version of this extension is downloaded and waits for the pages of this one to be done (see onUpdateAvailable).
+let updateWaiting = false;
+async function reloadWhenIdle() {
+  if (updateWaiting && !(await hasWorkTab())) chrome.runtime.reload();
 }
 
 async function hasWorkTab() {
@@ -118,7 +125,7 @@ async function hasWorkTab() {
 async function openTheList() {
   try {
     // A round that finds the last one still reading (a slow page) waits: the sweep closes what hangs.
-    if ((await settings()) && !(await hasWorkTab())) await openWindow('/app');
+    if (!updateWaiting && (await settings()) && !(await hasWorkTab())) await openWindow('/app');
   } catch {
     // The browser could not open the page: the next round asks again. A failed round never stops the request that waits for the orders of Geminarr.
   }
@@ -323,8 +330,12 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 });
 chrome.runtime.onInstalled.addListener(() => void round());
 chrome.runtime.onStartup.addListener(() => void round());
-// The browser applies a new version of an extension only when the extension is idle, and this one never is (it keeps a request open to Geminarr): it is loaded again as soon as a new version is there.
-chrome.runtime.onUpdateAvailable.addListener(() => chrome.runtime.reload());
+// The browser applies a new version of an extension only when the extension is idle, and this one never is (it keeps a request open to Geminarr): it is loaded again as soon as a new version is there and no page of
+// its own is being read (a reload forgets the pages it opened, which then could not be closed); no new round starts meanwhile.
+chrome.runtime.onUpdateAvailable.addListener(() => {
+  updateWaiting = true;
+  void reloadWhenIdle();
+});
 chrome.alarms.onAlarm.addListener((alarm) => {
   switch (alarm.name) {
     case SWEEP_ALARM:

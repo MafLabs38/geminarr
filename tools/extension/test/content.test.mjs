@@ -123,7 +123,7 @@ describe('the list page', () => {
       },
     ]);
     assert.deepEqual(sent[0].report, {
-      panel: 'open',
+      panel: 'missing',
       firstAfterMs: 0,
       scrolls: 3,
       ended: 'end',
@@ -155,7 +155,7 @@ describe('the list page', () => {
 
   it('waits for the conversations of a list that is there but still empty, and does not take it for the end', async () => {
     // Seen on the real page: the list is there as soon as the account is, and its conversations come a few seconds later.
-    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app', {
+    const { sent } = await run(`${SIGNED_IN}<bard-sidenav>${list('')}</bard-sidenav>`, '/app', {
       onWait: (n, document) => {
         if (n === 8) document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
       },
@@ -304,6 +304,51 @@ describe('the list page', () => {
 
     assert.equal(sent[0].report.panel, 'opened');
     assert.equal(sent[0].items.length, 1);
+  });
+
+  it('closes the side panel it opened even when the page has no list to scroll', async () => {
+    const page = `${SIGNED_IN}<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button></bard-sidenav>`;
+    const clicks = [];
+    const { sent } = await run(page, '/app', {
+      beforeStart: (document) => {
+        const nav = document.querySelector('bard-sidenav');
+        nav.querySelector('[data-test-id="side-nav-sparkle-button"]').addEventListener('click', () => {
+          clicks.push('open');
+          nav.classList.remove('collapsed');
+        });
+        nav.querySelector('#close').addEventListener('click', () => clicks.push('close'));
+      },
+    });
+
+    assert.deepEqual(sent, [{ kind: 'broken', step: 'list' }]);
+    assert.deepEqual(clicks, ['open', 'close']);
+  });
+
+  it('waits for a side panel that is drawn after the account, and does not take its absence for an open one', async () => {
+    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app', {
+      onWait: (n, document) => {
+        if (n !== 3) return;
+        document.body.insertAdjacentHTML(
+          'beforeend',
+          '<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button></bard-sidenav>',
+        );
+        const nav = document.querySelector('bard-sidenav');
+        nav.querySelector('button').addEventListener('click', () => {
+          nav.classList.remove('collapsed');
+          document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+        });
+      },
+    });
+
+    assert.equal(sent[0].report.panel, 'opened');
+    assert.equal(sent[0].items.length, 1);
+  });
+
+  it('says that the side panel is missing when the page has none', async () => {
+    const { sent } = await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app');
+
+    assert.equal(sent[0].report.panel, 'missing');
+    assert.equal(sent[0].items.length, 1, 'what the page shows is still read');
   });
 
   it('clicks nothing when the side panel is open', async () => {

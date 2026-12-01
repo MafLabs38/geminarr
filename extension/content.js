@@ -85,31 +85,27 @@ function scrollerOfTheList() {
   );
 }
 
-/** Whether the side panel is closed: the page then shows no conversation in it. */
-function sidePanelClosed() {
-  return document.querySelector(SELECTORS.sidePanel)?.classList.contains('collapsed') === true;
-}
-
 /**
- * Opens the side panel when it is closed, and says how it was found: `open`, `opened` (this extension opened it, and closes it again once the list is read: the choice of the person is kept), or `closed` (closed, and
- * no button to open it: the page is not what this knows).
+ * Opens the side panel when it is closed, and says how it was found: `open`, `opened` (this extension opened it, and closes it again once the list is read: the choice of the person is kept), `closed` (closed, and
+ * no button to open it) or `missing` (no panel at all): the last two are a page that is not what this knows. The panel and its button are drawn a little after the account: they are asked for as long as it was. Its
+ * buttons are looked for inside the panel only.
  */
 async function openSidePanel() {
-  // The button is drawn a little after the panel: it is asked for as long as the account was.
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
-    if (!sidePanelClosed()) return 'open';
-    const button = document.querySelector(SELECTORS.openSidePanel);
+    const panel = document.querySelector(SELECTORS.sidePanel);
+    if (panel && !panel.classList.contains('collapsed')) return 'open';
+    const button = panel?.querySelector(SELECTORS.openSidePanel);
     if (button) {
       button.click();
       return 'opened';
     }
     await wait(POLL_MS);
   }
-  return 'closed';
+  return document.querySelector(SELECTORS.sidePanel) ? 'closed' : 'missing';
 }
 
 function closeSidePanel() {
-  document.querySelector(SELECTORS.closeSidePanel)?.click();
+  document.querySelector(SELECTORS.sidePanel)?.querySelector(SELECTORS.closeSidePanel)?.click();
 }
 
 /** The list that scrolls, or nothing: it shows a little after the account does (seen on the real page), so it is asked for as long as the account was. */
@@ -164,23 +160,33 @@ async function readList() {
   if (who === 'unknown') return send({ kind: 'broken', step: 'page' });
   if (who === 'out') return send({ kind: 'state', signedIn: false });
   const panel = await openSidePanel();
+  let read;
+  try {
+    read = await readTheOpenList(panel);
+  } finally {
+    // Read or not: the panel is closed again if this extension opened it, whatever happened (closing it takes the conversations out of the page, so it comes after the read).
+    if (panel === 'opened') closeSidePanel();
+  }
+  return send(read);
+}
+
+/** What the list of an open panel holds, as a message: the list, or the word that the page has no list to scroll. */
+async function readTheOpenList(panel) {
   const scroller = await listThatScrolls();
-  if (!scroller) return send({ kind: 'broken', step: 'list' });
+  if (!scroller) return { kind: 'broken', step: 'list' };
   // The whole list is sent, up to what Geminarr takes: a list that was still growing when the time ran out, or that was cut, is not the whole history, and Geminarr is told which it is.
   const report = await scrollToTheEnd(scroller, panel);
   const items = conversationLinks().map(({ link, match }) => ({ id: match[1], title: (link.innerText ?? '').trim() }));
-  // Read: the panel is closed again if this extension opened it (closing it takes the conversations out of the page, so it comes after the read).
-  if (panel === 'opened') closeSidePanel();
   // The same conversation can be linked twice on a page: the first place is its place.
   const seen = new Set();
   const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
-  return send({
+  return {
     kind: 'list',
     items: unique.slice(0, MAX_ITEMS),
     complete: report.ended !== 'time' && unique.length <= MAX_ITEMS,
     labels: accountLabels(),
     report,
-  });
+  };
 }
 
 // What the page says to a screen reader only (the label "You said", a summary of the message): it is not what was said, and it would come first in the text of a turn.

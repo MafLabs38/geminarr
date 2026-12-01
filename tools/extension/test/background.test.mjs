@@ -361,8 +361,28 @@ describe('what the extension opens and closes', () => {
     const { calls, listeners } = await load();
 
     listeners.updateAvailable({ version: '9.9.9' });
+    await flush();
 
     assert.equal(calls.reloads, 1);
+  });
+
+  it('waits for the pages it is reading before it loads its new version, and opens no new list meanwhile', async () => {
+    const { calls, listeners } = await load();
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+
+    listeners.updateAvailable({ version: '9.9.9' });
+    await flush();
+    assert.equal(calls.reloads, 0, 'a reload would forget the page of the list, which could then not be closed');
+    listeners.alarm({ name: 'hello' });
+    listeners.startup();
+    await flush();
+    assert.deepEqual(calls.created, [], 'no new round while the new version waits');
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    await flush();
+    assert.equal(calls.reloads, 1, 'the page of the list is done and closed');
   });
 
   it('asks the browser for a new version of itself, and is not troubled by an answer that says no', async () => {
