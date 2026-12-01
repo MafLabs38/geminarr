@@ -72,6 +72,10 @@ async function load({
         calls.created.push(options);
         return { tabs: [{ id: nextTab++ }] };
       },
+      get: async (id) => {
+        if (id === 'gone') throw new Error('No window with id');
+        return { id, state: 'maximized' };
+      },
     },
     browsingData: {
       remove: async (options, types) => {
@@ -189,6 +193,21 @@ describe('what the extension opens and closes', () => {
     );
     assert.deepEqual(calls.removed, [100]);
     assert.ok(!session.has('workTab:100'));
+  });
+
+  it('says in the report of a list the state of its window, and nothing when the window is gone', async () => {
+    const { calls, listeners } = await load();
+
+    listeners.message({ kind: 'list', items: [], report: { ended: 'end' } }, { tab: { id: 100, windowId: 7 } });
+    await flush();
+    listeners.message({ kind: 'list', items: [], report: { ended: 'end' } }, { tab: { id: 101, windowId: 'gone' } });
+    await flush();
+
+    const reports = calls.fetch.map((call) => JSON.parse(call.init.body).report);
+    assert.deepEqual(reports, [
+      { ended: 'end', window: 'maximized' },
+      { ended: 'end', window: null },
+    ]);
   });
 
   it('opens at most twenty-five conversations for one answer, whatever the answer says', async () => {

@@ -257,11 +257,22 @@ async function part(message, sender) {
   }
 }
 
+/** A list says in what state its window was (minimized, maximized…), so that a list that comes back empty says why. A window that is gone says nothing. */
+async function addWindowState(message, sender) {
+  if (message.kind !== 'list' || !message.report || !sender.tab) return;
+  try {
+    message.report.window = (await chrome.windows.get(sender.tab.windowId)).state ?? null;
+  } catch {
+    message.report.window = null;
+  }
+}
+
 async function onMessage(message, sender) {
   try {
     // A page that gives up has nothing to hand over: it is closed, and Geminarr is told nothing. Neither has a page that was read before the account was signed out.
     const stale = sender.tab ? await startedBeforeSignOut(sender.tab.id) : false;
     // `done`: the page handed over the end of its conversation (see `part`) and has nothing more to say.
+    await addWindowState(message, sender);
     const answer = message.kind === 'giveup' || message.kind === 'done' || stale ? null : await push(message);
     if (message.kind === 'list') {
       // What Geminarr answers is a list of ids; anything else asks for nothing.

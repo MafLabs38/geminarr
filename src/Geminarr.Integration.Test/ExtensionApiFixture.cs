@@ -410,15 +410,15 @@ public sealed class ExtensionApiFixture
     {
         using var factory = new ExtensionFactory();
         var client = factory.CreateClient();
-        var report = new { firstAfterMs = 2500, scrolls = 4, ended = "end", visibility = "visible", width = 1024 };
+        var report = new { firstAfterMs = 2500, scrolls = 4, ended = "end", visibility = "visible", width = 1024, panel = "opened", window = "maximized" };
 
         (await client.SendAsync(Push(new { kind = "list", items = new[] { new { id = "c1a2b3", title = "A private title" } }, complete = true, report }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
         (await client.SendAsync(Push(new { kind = "list", items = Array.Empty<object>(), report = new { ended = "end\nFORGED LINE", visibility = "Visible <b>" } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var lines = factory.Logged.Where(line => line.StartsWith("The extension listed", StringComparison.Ordinal)).ToList();
         lines.Should().HaveCount(2);
-        lines[0].Should().Contain("listed 1 conversations").And.Contain("ended: end").And.Contain("first after 2500 ms").And.Contain("4 scrolls").And.Contain("page visible, 1024 px").And.Contain("asked for 1");
-        lines[1].Should().Contain("ended: unknown").And.Contain("page unknown");
+        lines[0].Should().Contain("listed 1 conversations").And.Contain("ended: end").And.Contain("first after 2500 ms").And.Contain("4 scrolls").And.Contain("page visible, panel opened, window maximized, 1024 px").And.Contain("asked for 1");
+        lines[1].Should().Contain("ended: unknown").And.Contain("page unknown, panel unknown, window unknown");
         factory.Logged.Should().NotContain(line => line.Contains("private", StringComparison.Ordinal) || line.Contains("c1a2b3", StringComparison.Ordinal) || line.Contains("FORGED", StringComparison.Ordinal));
     }
 }

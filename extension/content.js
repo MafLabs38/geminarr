@@ -1,5 +1,5 @@
 // Reads the page of the assistant as a person sees it: whether somebody is signed in, the list of conversations, the turns of one conversation. It sends what it read to background.js and nothing else:
-// it submits no prompt, clicks nothing but scrolls the list, and reads no other page. If the page changes shape, only these selectors change, and the extension says so (kind "broken", with the step) instead of
+// it submits no prompt, clicks nothing but the button that opens the side panel when it is closed (and the one that closes it again once the list is read, ADR 0030), scrolls the list, and reads no other page. If the page changes shape, only these selectors change, and the extension says so (kind "broken", with the step) instead of
 // guessing: a page that nobody is signed in to is told by what it shows (a sign-in link), never by the absence of the sign-out one.
 const SELECTORS = {
   signedIn: 'a[href*="SignOutOptions"]',
@@ -10,6 +10,10 @@ const SELECTORS = {
   // The list of conversations, and the element that scrolls it: the page has another one (the conversation that is shown), so the one that holds the list is taken first.
   list: 'conversations-list',
   scroller: 'infinite-scroller',
+  // The side panel that holds the list. Closed, the page leaves the conversations out of it, and keeps that choice for the account (seen on the real page): the extension opens it to read the list and closes it again.
+  sidePanel: 'bard-sidenav',
+  openSidePanel: 'button[data-test-id="side-nav-sparkle-button"]',
+  closeSidePanelIcon: 'mat-icon[fonticon="side_nav_collapse"]',
   turn: 'user-query, model-response',
   turnText: 'user-query-content, message-content',
 };
@@ -81,6 +85,27 @@ function scrollerOfTheList() {
   );
 }
 
+/** Whether the side panel is closed: the page then shows no conversation in it. */
+function sidePanelClosed() {
+  return document.querySelector(SELECTORS.sidePanel)?.classList.contains('collapsed') === true;
+}
+
+/**
+ * Opens the side panel when it is closed, and says how it was found: `open`, `opened` (this extension opened it, and closes it again once the list is read: the choice of the person is kept), or `closed` (closed, and
+ * no button to open it: the page is not what this knows).
+ */
+function openSidePanel() {
+  if (!sidePanelClosed()) return 'open';
+  const button = document.querySelector(SELECTORS.openSidePanel);
+  if (!button) return 'closed';
+  button.click();
+  return 'opened';
+}
+
+function closeSidePanel() {
+  document.querySelector(SELECTORS.closeSidePanelIcon)?.closest('button')?.click();
+}
+
 /** The list that scrolls, or nothing: it shows a little after the account does (seen on the real page), so it is asked for as long as the account was. */
 async function listThatScrolls() {
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
@@ -96,8 +121,9 @@ async function listThatScrolls() {
  * whichever of its elements scrolls. `report` says, without a word of what the page shows, how long the first conversation took, how many scrolls, why the reading stopped (`end`: the list stopped growing; `time`: it was
  * still growing when the time ran out; `empty`: no conversation showed), and whether the page was shown: what Geminarr logs, so that a list that comes back empty says why.
  */
-async function scrollToTheEnd(scroller) {
+async function scrollToTheEnd(scroller, panel) {
   const report = {
+    panel,
     firstAfterMs: null,
     scrolls: 0,
     ended: 'end',
@@ -114,7 +140,9 @@ async function scrollToTheEnd(scroller) {
   for (let steady = 0; steady < LIST_STEADY_LOOKS;) {
     if (spent >= LIST_READ_MS) return { ...report, ended: 'time' };
     const links = conversationLinks();
-    scroller.scrollTop = scroller.scrollHeight;
+    // The panel may have been drawn again since it was opened: the element that scrolls the list is asked for again.
+    const target = scrollerOfTheList() ?? scroller;
+    target.scrollTop = target.scrollHeight;
     links.at(-1)?.link.scrollIntoView?.({ block: 'end' });
     report.scrolls++;
     await wait(SCROLL_MS);
@@ -129,11 +157,14 @@ async function readList() {
   // One word per page: a page that nobody is signed in to says so and has no list; a page of an account sends its list, which says as much; a page that is neither is not what this knows.
   if (who === 'unknown') return send({ kind: 'broken', step: 'page' });
   if (who === 'out') return send({ kind: 'state', signedIn: false });
+  const panel = openSidePanel();
   const scroller = await listThatScrolls();
   if (!scroller) return send({ kind: 'broken', step: 'list' });
   // The whole list is sent, up to what Geminarr takes: a list that was still growing when the time ran out, or that was cut, is not the whole history, and Geminarr is told which it is.
-  const report = await scrollToTheEnd(scroller);
+  const report = await scrollToTheEnd(scroller, panel);
   const items = conversationLinks().map(({ link, match }) => ({ id: match[1], title: (link.innerText ?? '').trim() }));
+  // Read: the panel is closed again if this extension opened it (closing it takes the conversations out of the page, so it comes after the read).
+  if (panel === 'opened') closeSidePanel();
   // The same conversation can be linked twice on a page: the first place is its place.
   const seen = new Set();
   const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
