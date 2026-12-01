@@ -26,6 +26,7 @@ async function load({
   const calls = {
     delays: [],
     fetch: [],
+    reloads: 0,
     created: [],
     removed: [],
     alarmsCreated: [],
@@ -72,6 +73,10 @@ async function load({
         calls.created.push(options);
         return { tabs: [{ id: nextTab++ }] };
       },
+      get: async (id) => {
+        if (id === 'gone') throw new Error('No window with id');
+        return { id, state: 'maximized' };
+      },
     },
     browsingData: {
       remove: async (options, types) => {
@@ -93,6 +98,8 @@ async function load({
       onMessage: { addListener: (fn) => (listeners.message = fn) },
       onInstalled: { addListener: (fn) => (listeners.installed = fn) },
       onStartup: { addListener: (fn) => (listeners.startup = fn) },
+      onUpdateAvailable: { addListener: (fn) => (listeners.updateAvailable = fn) },
+      reload: () => calls.reloads++,
     },
   };
   chrome.tabs.onUpdated = { addListener: (fn) => (listeners.updated = fn) };
@@ -189,6 +196,21 @@ describe('what the extension opens and closes', () => {
     );
     assert.deepEqual(calls.removed, [100]);
     assert.ok(!session.has('workTab:100'));
+  });
+
+  it('says in the report of a list the state of its window, and nothing when the window is gone', async () => {
+    const { calls, listeners } = await load();
+
+    listeners.message({ kind: 'list', items: [], report: { ended: 'end' } }, { tab: { id: 100, windowId: 7 } });
+    await flush();
+    listeners.message({ kind: 'list', items: [], report: { ended: 'end' } }, { tab: { id: 101, windowId: 'gone' } });
+    await flush();
+
+    const reports = calls.fetch.map((call) => JSON.parse(call.init.body).report);
+    assert.deepEqual(reports, [
+      { ended: 'end', window: 'maximized' },
+      { ended: 'end', window: null },
+    ]);
   });
 
   it('opens at most twenty-five conversations for one answer, whatever the answer says', async () => {
@@ -333,6 +355,34 @@ describe('what the extension opens and closes', () => {
 
     assert.deepEqual(calls.removed, [7]);
     assert.deepEqual([...session.keys()].sort(), ['somethingElse', 'workTab:8']);
+  });
+
+  it('loads itself again as soon as a new version is there: the browser would wait for it to be idle, and it never is', async () => {
+    const { calls, listeners } = await load();
+
+    listeners.updateAvailable({ version: '9.9.9' });
+    await flush();
+
+    assert.equal(calls.reloads, 1);
+  });
+
+  it('waits for the pages it is reading before it loads its new version, and opens no new list meanwhile', async () => {
+    const { calls, listeners } = await load();
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+
+    listeners.updateAvailable({ version: '9.9.9' });
+    await flush();
+    assert.equal(calls.reloads, 0, 'a reload would forget the page of the list, which could then not be closed');
+    listeners.alarm({ name: 'hello' });
+    listeners.startup();
+    await flush();
+    assert.deepEqual(calls.created, [], 'no new round while the new version waits');
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    await flush();
+    assert.equal(calls.reloads, 1, 'the page of the list is done and closed');
   });
 
   it('asks the browser for a new version of itself, and is not troubled by an answer that says no', async () => {

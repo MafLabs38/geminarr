@@ -123,6 +123,7 @@ describe('the list page', () => {
       },
     ]);
     assert.deepEqual(sent[0].report, {
+      panel: 'missing',
       firstAfterMs: 0,
       scrolls: 3,
       ended: 'end',
@@ -154,7 +155,7 @@ describe('the list page', () => {
 
   it('waits for the conversations of a list that is there but still empty, and does not take it for the end', async () => {
     // Seen on the real page: the list is there as soon as the account is, and its conversations come a few seconds later.
-    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app', {
+    const { sent } = await run(`${SIGNED_IN}<bard-sidenav>${list('')}</bard-sidenav>`, '/app', {
       onWait: (n, document) => {
         if (n === 8) document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
       },
@@ -257,6 +258,116 @@ describe('the list page', () => {
 
     assert.equal(sent[0].items.length, 3);
     assert.equal(sent[0].complete, true, 'scrolls that brought nothing more are the end of the list');
+  });
+
+  it('opens the side panel when it is closed, reads the list, and closes it again', async () => {
+    // Seen on the real page: closed, the panel holds no conversation, and the account keeps it closed in every new window.
+    // As on the real page, the button that opens the panel is in the header, not inside the panel.
+    const page = `${SIGNED_IN}<header><button data-test-id="side-nav-sparkle-button">Open</button></header><bard-sidenav class="collapsed"><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button>${list('')}</bard-sidenav>`;
+    const clicks = [];
+    const { sent, dom } = await run(page, '/app', {
+      beforeStart: (document) => {
+        const nav = document.querySelector('bard-sidenav');
+        document.querySelector('[data-test-id="side-nav-sparkle-button"]').addEventListener('click', () => {
+          clicks.push('open');
+          nav.classList.remove('collapsed');
+          nav.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+        });
+        document.querySelector('#close').addEventListener('click', () => {
+          clicks.push('close');
+          nav.classList.add('collapsed');
+        });
+      },
+    });
+
+    assert.deepEqual(
+      sent[0].items.map((item) => item.id),
+      ['c1a2b3'],
+    );
+    assert.equal(sent[0].report.panel, 'opened');
+    assert.deepEqual(clicks, ['open', 'close'], 'the panel is left as the person had it');
+    assert.ok(dom.window.document.querySelector('bard-sidenav').classList.contains('collapsed'));
+  });
+
+  it('waits for the button of a closed side panel, drawn a little after the panel', async () => {
+    const page = `${SIGNED_IN}<bard-sidenav class="collapsed">${list('')}</bard-sidenav>`;
+    const { sent } = await run(page, '/app', {
+      onWait: (n, document) => {
+        if (n !== 4) return;
+        const nav = document.querySelector('bard-sidenav');
+        nav.insertAdjacentHTML('afterbegin', '<button data-test-id="side-nav-sparkle-button">Open</button>');
+        nav.querySelector('button').addEventListener('click', () => {
+          nav.classList.remove('collapsed');
+          nav.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+        });
+      },
+    });
+
+    assert.equal(sent[0].report.panel, 'opened');
+    assert.equal(sent[0].items.length, 1);
+  });
+
+  it('closes the side panel it opened even when the page has no list to scroll', async () => {
+    const page = `${SIGNED_IN}<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button></bard-sidenav>`;
+    const clicks = [];
+    const { sent } = await run(page, '/app', {
+      beforeStart: (document) => {
+        const nav = document.querySelector('bard-sidenav');
+        nav.querySelector('[data-test-id="side-nav-sparkle-button"]').addEventListener('click', () => {
+          clicks.push('open');
+          nav.classList.remove('collapsed');
+        });
+        nav.querySelector('#close').addEventListener('click', () => clicks.push('close'));
+      },
+    });
+
+    assert.deepEqual(sent, [{ kind: 'broken', step: 'list' }]);
+    assert.deepEqual(clicks, ['open', 'close']);
+  });
+
+  it('waits for a side panel that is drawn after the account, and does not take its absence for an open one', async () => {
+    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app', {
+      onWait: (n, document) => {
+        if (n !== 3) return;
+        document.body.insertAdjacentHTML(
+          'beforeend',
+          '<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button></bard-sidenav>',
+        );
+        const nav = document.querySelector('bard-sidenav');
+        nav.querySelector('button').addEventListener('click', () => {
+          nav.classList.remove('collapsed');
+          document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+        });
+      },
+    });
+
+    assert.equal(sent[0].report.panel, 'opened');
+    assert.equal(sent[0].items.length, 1);
+  });
+
+  it('says that the side panel is missing when the page has none', async () => {
+    const { sent } = await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app');
+
+    assert.equal(sent[0].report.panel, 'missing');
+    assert.equal(sent[0].items.length, 1, 'what the page shows is still read');
+  });
+
+  it('clicks nothing when the side panel is open', async () => {
+    const page = `${SIGNED_IN}<bard-sidenav><button data-test-id="side-nav-sparkle-button">Open</button>${list(link('c1a2b3'))}</bard-sidenav>`;
+    const clicks = [];
+    const { sent } = await run(page, '/app', {
+      beforeStart: (document) => document.querySelector('button').addEventListener('click', () => clicks.push('open')),
+    });
+
+    assert.equal(sent[0].report.panel, 'open');
+    assert.deepEqual(clicks, []);
+  });
+
+  it('says that the side panel is closed when it has no button to open it, and still sends what it found', async () => {
+    const { sent } = await run(`${SIGNED_IN}<bard-sidenav class="collapsed">${list('')}</bard-sidenav>`, '/app');
+
+    assert.equal(sent[0].report.panel, 'closed');
+    assert.equal(sent[0].report.ended, 'empty');
   });
 
   it('does not take one scroll that brought nothing for the end of the list', async () => {

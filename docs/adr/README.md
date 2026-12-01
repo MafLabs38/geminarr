@@ -34,6 +34,7 @@ An accepted ADR is never edited to change its decision: a new ADR supersedes it.
 | [0027](0027-any-account-may-be-signed-in-and-there-is-no-import.md)                          | Any account may be signed in, and there is no import                                                 | D-34                              |
 | [0028](0028-the-review-agents-come-from-review-kit-and-follow-its-rules.md) | The review agents come from review-kit and follow its rules | D-36 |
 | [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) | The whole history is read, as fast as the browser reads it | D-37 |
+| [0030](0030-the-reader-opens-the-side-panel-and-the-browser-takes-its-new-versions.md) | The reader opens the side panel it needs, and the browser takes its new versions | D-38 |
 
 ## Template
 

@@ -42,8 +42,11 @@ public sealed partial class ExtensionController : ControllerBase
 
     // How a list was read (ADR 0029), so that a list that comes back empty says why: how many conversations, why the reading stopped (the list ended, was empty, or was still growing when the time ran out: then it is not
     // the whole history), how long the first one took, how many scrolls, whether the page was shown and how wide, and how many conversations were asked for. Words of ours and numbers only: no title, no id.
-    [LoggerMessage(Level = LogLevel.Information, Message = "The extension listed {Listed} conversations (ended: {Ended}; first after {FirstAfterMs} ms; {Scrolls} scrolls; page {Visibility}, {Width} px wide); asked for {Asked}.")]
-    private partial void LogList(int listed, string ended, int? firstAfterMs, int? scrolls, string visibility, int? width, int asked);
+    [LoggerMessage(Level = LogLevel.Information, Message = "The extension listed {Listed} conversations (ended: {Ended}; first after {FirstAfterMs} ms; {Scrolls} scrolls; page {Page}, {Width} px wide); asked for {Asked}.")]
+    private partial void LogList(int listed, string ended, int? firstAfterMs, int? scrolls, string page, int? width, int asked);
+
+    /// <summary>How the page of a list was: shown or hidden, its side panel, its window. Words of ours only.</summary>
+    private static string PageOf(ListReport? report) => $"{Word(report?.Visibility)}, panel {Word(report?.Panel)}, window {Word(report?.Window)}";
 
     /// <summary>A word that the extension sends, kept only when it is a short word of lower-case letters: what comes from the browser is never written as it came.</summary>
     internal static string Word(string? word) => word is { Length: > 0 and <= 16 } && word.All(char.IsAsciiLetterLower) ? word : "unknown";
@@ -84,7 +87,7 @@ public sealed partial class ExtensionController : ControllerBase
             if (request is { Kind: "list", Items: { } items })
             {
                 var report = request.Report;
-                LogList(items.Count, Word(report?.Ended), report?.FirstAfterMs, report?.Scrolls, Word(report?.Visibility), report?.Width, result.Open.Count);
+                LogList(items.Count, Word(report?.Ended), report?.FirstAfterMs, report?.Scrolls, PageOf(report), report?.Width, result.Open.Count);
             }
 
             return Ok(new ExtensionPushResponse(result.Open, result.Round, result.SignOut, result.Anchored ?? [], result.More));

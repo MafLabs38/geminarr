@@ -7,9 +7,9 @@ public sealed record PushedItem(string? Id, string? Title);
 
 /// <summary>
 /// How the extension read a list, without a word of what the page shows (it is logged): how long the first conversation took to show, how many scrolls, why the reading stopped (<c>end</c>, <c>time</c>, <c>empty</c>),
-/// whether the page was shown, and how wide it was.
+/// whether the page was shown, how wide it was, how the side panel was found (<c>open</c>, <c>opened</c>, <c>closed</c>, <c>missing</c>) and the state of its window.
 /// </summary>
-public sealed record ListReport(int? FirstAfterMs, int? Scrolls, string? Ended, string? Visibility, int? Width);
+public sealed record ListReport(int? FirstAfterMs, int? Scrolls, string? Ended, string? Visibility, int? Width, string? Panel = null, string? Window = null);
 
 public sealed record PushedTurn(string? Role, string? Text);
 
