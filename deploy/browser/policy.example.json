@@ -5,7 +5,8 @@
     },
     "<extension-id>": {
       "installation_mode": "force_installed",
-      "update_url": "http://127.0.0.1:8282/api/v1/extension/update.xml"
+      "update_url": "http://127.0.0.1:8282/api/v1/extension/update.xml",
+      "override_update_url": true
     }
   },
   "3rdparty": {
