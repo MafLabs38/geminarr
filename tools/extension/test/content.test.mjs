@@ -262,7 +262,8 @@ describe('the list page', () => {
 
   it('opens the side panel when it is closed, reads the list, and closes it again', async () => {
     // Seen on the real page: closed, the panel holds no conversation, and the account keeps it closed in every new window.
-    const page = `${SIGNED_IN}<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button>${list('')}</bard-sidenav>`;
+    // As on the real page, the button that opens the panel is in the header, not inside the panel.
+    const page = `${SIGNED_IN}<header><button data-test-id="side-nav-sparkle-button">Open</button></header><bard-sidenav class="collapsed"><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button>${list('')}</bard-sidenav>`;
     const clicks = [];
     const { sent, dom } = await run(page, '/app', {
       beforeStart: (document) => {
