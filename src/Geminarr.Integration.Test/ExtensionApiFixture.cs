@@ -5,6 +5,7 @@ using Geminarr.Api.V1.Extension;
 using Geminarr.Core.Extension;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Geminarr.Integration.Test;
 
@@ -40,6 +41,27 @@ public sealed class ExtensionFactory : GeminarrFactoryBase
         {
             File.WriteAllText(Path.Combine(_folder, "extension.json"), $$"""{ "id": "{{ExtensionId}}", "version": "1.2.3", "file": "{{FileName}}" }""");
             File.WriteAllBytes(Path.Combine(_folder, FileName), Package);
+        }
+    }
+
+    /// <summary>What the host wrote to its log, line by line.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Logged { get; } = new();
+
+    protected override void ConfigureServices(IServiceCollection services) => services.AddSingleton<ILoggerProvider>(new RecordingLogs(Logged));
+
+    private sealed class RecordingLogs(System.Collections.Concurrent.ConcurrentQueue<string> lines) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => lines.Enqueue(formatter(state, exception));
+
+        public void Dispose()
+        {
         }
     }
 
@@ -381,5 +403,22 @@ public sealed class ExtensionApiFixture
         (await operatorClient.PostAsync("/api/v1/connection/disconnect", content: null, CancellationToken)).EnsureSuccessStatusCode();
 
         (await (await client.SendAsync(Push(hello), CancellationToken)).Content.ReadAsStringAsync(CancellationToken)).Should().Contain("\"signOut\":true");
+    }
+
+    [Fact]
+    public async Task should_log_how_a_list_was_read_with_words_of_its_own_and_no_title_or_id()
+    {
+        using var factory = new ExtensionFactory();
+        var client = factory.CreateClient();
+        var report = new { firstAfterMs = 2500, scrolls = 4, ended = "end", visibility = "visible", width = 1024 };
+
+        (await client.SendAsync(Push(new { kind = "list", items = new[] { new { id = "c1a2b3", title = "A private title" } }, complete = true, report }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Push(new { kind = "list", items = Array.Empty<object>(), report = new { ended = "end\nFORGED LINE", visibility = "Visible <b>" } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var lines = factory.Logged.Where(line => line.StartsWith("The extension listed", StringComparison.Ordinal)).ToList();
+        lines.Should().HaveCount(2);
+        lines[0].Should().Contain("listed 1 conversations").And.Contain("ended: end").And.Contain("first after 2500 ms").And.Contain("4 scrolls").And.Contain("page visible, 1024 px").And.Contain("asked for 1");
+        lines[1].Should().Contain("ended: unknown").And.Contain("page unknown");
+        factory.Logged.Should().NotContain(line => line.Contains("private", StringComparison.Ordinal) || line.Contains("c1a2b3", StringComparison.Ordinal) || line.Contains("FORGED", StringComparison.Ordinal));
     }
 }

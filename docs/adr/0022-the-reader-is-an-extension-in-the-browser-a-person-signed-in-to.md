@@ -1,6 +1,6 @@
 # 0022 — The reader is an extension in the browser that a person signed in to
 
-- **Status**: accepted
+- **Status**: accepted; its bounds on a read (four minutes) and on a page (five minutes) are superseded by [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) (fourteen and fifteen)
 - **Date**: 2026-11-18
 - **Spec**: D-30 (supersedes D-16); D-08, D-09, D-11 still hold
 
@@ -64,4 +64,4 @@ What the reader does now:
 2. **It is read from its end to its beginning**, a window of the page at a time (each step a share of the height of the screen, so that the windows overlap), and joined by the turns that two windows have in common. It is handed over only once the top has stayed the top for a few looks; a conversation whose beginning cannot be reached (the page stops following the scroll, or the four minutes of the read are over) is given up (`giveup`), never sent in part. There is no bound on the number of screens: a conversation is only text. A tab lives five minutes at most (it was three).
 3. **What the page says to a screen reader only is left out** of the text of a turn (the elements marked `visually-hidden` or `sr-only`).
 
-Consequence to know: reading a conversation takes as many steps as it has screens (a third of a second each); only one that would need more than four minutes is not handed over.
+Consequence to know: reading a conversation takes as many steps as it has screens (a third of a second each); only one that would need more than four minutes is not handed over (fourteen since [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md), and a page of the extension lives fifteen minutes).

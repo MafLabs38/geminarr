@@ -88,4 +88,24 @@ public sealed class ExtensionOptionsValidatorFixture
         result.Failed.Should().BeTrue();
         result.FailureMessage.Should().Contain("GEMINARR__EXTENSION__PUBLICURL").And.NotContain("secret");
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(16)]
+    public void should_refuse_a_pace_of_the_history_that_is_not_between_a_minute_and_the_usual_pace(int minutes)
+    {
+        var result = Validate(new ExtensionOptions { HistoryRoundMinutes = minutes, RoundMinutes = 15 });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("GEMINARR__EXTENSION__HISTORYROUNDMINUTES");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(15)]
+    public void should_accept_a_pace_of_the_history_from_a_minute_to_the_usual_pace(int minutes)
+    {
+        Validate(new ExtensionOptions { HistoryRoundMinutes = minutes, RoundMinutes = 15 }).Succeeded.Should().BeTrue();
+    }
 }
+

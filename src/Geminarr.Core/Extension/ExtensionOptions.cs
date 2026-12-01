@@ -23,6 +23,12 @@ public sealed class ExtensionOptions
 
     /// <summary>Minutes between two rounds of the extension: it says that it is there every half minute, and is asked for a round when what it said last is older than this. Keep it well below <see cref="SilentAfterMinutes"/>.</summary>
     public int RoundMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// Minutes between two rounds while the history is walked (the last list asked for conversations that were never read): the extension opens no list while a page of its own is still open, so a round comes as soon as
+    /// the last conversations were read, and no sooner than this (ADR 0029). At most <see cref="RoundMinutes"/>.
+    /// </summary>
+    public int HistoryRoundMinutes { get; set; } = 1;
 }
 
 public sealed class ExtensionOptionsValidator : IValidateOptions<ExtensionOptions>
@@ -42,6 +48,11 @@ public sealed class ExtensionOptionsValidator : IValidateOptions<ExtensionOption
         if (options.RoundMinutes is < 1 or > 1_440)
         {
             return ValidateOptionsResult.Fail("Extension:RoundMinutes (GEMINARR__EXTENSION__ROUNDMINUTES) must be between 1 and 1440.");
+        }
+
+        if (options.HistoryRoundMinutes < 1 || options.HistoryRoundMinutes > options.RoundMinutes)
+        {
+            return ValidateOptionsResult.Fail("Extension:HistoryRoundMinutes (GEMINARR__EXTENSION__HISTORYROUNDMINUTES) must be between 1 and Extension:RoundMinutes (GEMINARR__EXTENSION__ROUNDMINUTES).");
         }
 
         if (options.RoundMinutes >= options.SilentAfterMinutes)

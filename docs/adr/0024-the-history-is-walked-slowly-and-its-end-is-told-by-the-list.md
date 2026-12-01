@@ -1,6 +1,6 @@
 # 0024 — The history is walked slowly, and its end is told by the list
 
-- **Status**: accepted
+- **Status**: accepted; its pace and its bounds are superseded by [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) (the whole history, as fast as the browser reads it)
 - **Date**: 2026-11-19
 - **Spec**: D-32 (SPEC §6.3, F-RDR-04, F-VIEW-02, F-VIEW-03)
 

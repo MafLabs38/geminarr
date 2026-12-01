@@ -165,7 +165,7 @@ describe('what the extension opens and closes', () => {
     listeners.startup();
     await flush();
 
-    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, active: false }]);
+    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, focused: false, width: 1000, height: 800 }]);
     assert.deepEqual([...session.keys()], ['workTab:100']);
   });
 
@@ -322,10 +322,10 @@ describe('what the extension opens and closes', () => {
     assert.deepEqual(calls.removed, []);
   });
 
-  it('closes a page that has not answered in five minutes, and keeps the others', async () => {
+  it('closes a page that has not answered in fifteen minutes, and keeps the others', async () => {
     const { calls, listeners, session } = await load();
-    session.set('workTab:7', Date.now() - 6 * 60 * 1000);
-    session.set('workTab:8', Date.now() - 1000);
+    session.set('workTab:7', Date.now() - 16 * 60 * 1000);
+    session.set('workTab:8', Date.now() - 14 * 60 * 1000);
     session.set('somethingElse', 0);
 
     listeners.alarm({ name: 'sweep' });
@@ -470,7 +470,7 @@ describe('what the extension does when Geminarr asks', () => {
     await flush();
 
     assert.deepEqual(JSON.parse(calls.fetch[0].init.body), { kind: 'hello', version: '1.2.3' });
-    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, active: false }]);
+    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, focused: false, width: 1000, height: 800 }]);
   });
 
   it('asks for nothing of its own accord when Geminarr asks for nothing', async () => {
@@ -505,7 +505,7 @@ describe('what the extension does when Geminarr asks', () => {
     );
     assert.deepEqual(
       plain(calls.created),
-      [{ url: `${ORIGIN}/app`, active: false }],
+      [{ url: `${ORIGIN}/app`, focused: false, width: 1000, height: 800 }],
       'a round follows, to see what the page shows',
     );
   });
@@ -699,7 +699,7 @@ describe('what the extension does when Geminarr asks', () => {
     listeners.installed();
     await flush();
 
-    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, active: false }]);
+    assert.deepEqual(plain(calls.created), [{ url: `${ORIGIN}/app`, focused: false, width: 1000, height: 800 }]);
   });
 
   it('hands over nothing that a page read before the account was signed out', async () => {

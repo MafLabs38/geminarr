@@ -15,7 +15,7 @@ public sealed class OptionsFixture
     [InlineData("PollMinutes", 0)]
     [InlineData("MaxListed", 501)]
     [InlineData("MaxOpenPerPass", 0)]
-    [InlineData("BackfillPerPass", 21)]
+    [InlineData("BackfillPerPass", 26)]
     [InlineData("BackfillPerPass", -1)]
     [InlineData("PassTimeoutMinutes", 121)]
     [InlineData("MaxBackoffMinutes", 0)]
@@ -34,7 +34,7 @@ public sealed class OptionsFixture
 
     [Theory]
     [InlineData(0)]
-    [InlineData(20)]
+    [InlineData(25)]
     public void should_accept_the_ends_of_the_range_of_the_backfill_and_zero_switches_it_off(int value)
     {
         new ReaderOptionsValidator().Validate(null, new ReaderOptions { BackfillPerPass = value }).Succeeded.Should().BeTrue();

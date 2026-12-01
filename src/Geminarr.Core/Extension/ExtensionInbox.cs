@@ -37,7 +37,7 @@ public sealed class ExtensionInbox
     /// <summary>How long what the extension handed over, or what it was asked for, is kept when no pass takes it: the next round brings it again.</summary>
     public static readonly TimeSpan HeldFor = TimeSpan.FromHours(1);
 
-    /// <summary>A conversation that the extension could not read to its beginning is not asked for again for this long (a very long one, or a page that stopped following the scroll): it would be four minutes of a window at every round.</summary>
+    /// <summary>A conversation that the extension could not read to its beginning is not asked for again for this long (a very long one, or a page that stopped following the scroll): it would be fourteen minutes of a window at every round.</summary>
     public static readonly TimeSpan UnfinishedFor = TimeSpan.FromHours(6);
 
     private readonly Lock _gate = new();
@@ -417,6 +417,28 @@ public sealed class ExtensionInbox
             _intents.RequestSignOut();
             ForgetWhatWasRead();
             Signal();
+        }
+    }
+
+    private bool _walkingHistory;
+
+    /// <summary>Whether the last list asked for conversations of the history that were never read: the rounds then come at the pace of the history, not the usual one (ADR 0029). Told again by every list.</summary>
+    public bool WalkingHistory
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _walkingHistory;
+            }
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                _walkingHistory = value;
+            }
         }
     }
 
