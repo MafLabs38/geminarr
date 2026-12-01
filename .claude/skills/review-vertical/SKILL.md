@@ -1,17 +1,11 @@
 ---
 name: review-vertical
-description: Run the four review agents (tests, quality, OWASP security, architecture) in parallel on the current branch before opening or updating a vertical PR, then triage and apply their findings.
+description: Run the five review agents of review-kit (tests, quality, spec, security, architecture) on the current branch before opening or updating a vertical PR, then triage their findings with review-triage.
 ---
 
 # Review a vertical before its PR
 
 1. Base: `develop` (or the given base). Make sure the branch is committed and the full test suite is green.
-2. Launch the four agents **two at a time at most** (the build machine is small and shared: four agents compiling together freeze it), each with the base and the branch name, asking for its Markdown report. A reviewing agent reads the code; it does not start builds, tests or browsers:
-   - `test-reviewer`: relevance, redundancy, missing cases, speed;
-   - `quality-reviewer`: spec compliance, design, smells, frontend conventions;
-   - `security-reviewer`: OWASP and privacy review;
-   - `architecture-reviewer`: technical lead, *arr patterns, layers, hard-coded vs configurable, decisions.
-   If the agents are not registered in the session, spawn general-purpose agents with the content of `.claude/agents/<name>.md` as instructions.
-3. **Triage** the four reports (and the CodeQL and SonarQube findings) with the protocol of `.claude/skills/review-triage/` (ADR 0010): fix what is right; decline medium and below with the reason in one line; a blocker, critical, high or major finding that you would not fix is the maintainer's to accept, so tell them and wait for their comment. Do not accept a finding without checking it in the code. An **architecture verdict of "no" blocks the PR** until it is addressed or decided by the maintainer (written in the PR's Review section).
-4. Re-run the tests, note the durations before and after.
-5. Add a **Review** section to the PR description (and the entries of `docs/review-decisions/<pr>.md`): per agent, what was fixed, what was declined and why, test count and duration before and after.
+2. Launch the five agents of review-kit **two at a time at most** (the build machine is small and shared), each with the base and the branch name: `test-reviewer`, `quality-reviewer`, `spec-reviewer`, `security-reviewer`, `architecture-reviewer`. A reviewing agent reads the code; it does not start builds, tests or browsers. They are installed at the user level by review-kit (`scripts/install-local.sh`; ADR 0028): first check that `~/.claude/review-kit.version` is the version that `.github/workflows/ai-review.yml` pins, and install that version if not. They follow its rules (three levels, at most five findings, a scenario they tried to refute for anything blocking) and read `docs/THREAT-MODEL.md` and `.claude/review/<agent>.md`.
+3. **Triage** with the `review-triage` skill of review-kit: fix what is blocking, decide the rest yourself, two rounds at most; a blocking finding you would not fix goes to the maintainer in plain words. An architecture verdict of "no" is blocking.
+4. Add a **Review** section to the PR description, with the entries of `docs/review-decisions/<pr>.md` for what is not a nit.

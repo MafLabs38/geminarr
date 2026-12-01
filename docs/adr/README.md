@@ -32,6 +32,8 @@ An accepted ADR is never edited to change its decision: a new ADR supersedes it.
 | [0025](0025-a-conversation-is-read-from-its-end-as-far-as-geminarr-needs.md)                 | A conversation is read from its end, as far back as Geminarr needs                                   | D-33                              |
 | [0026](0026-one-account-signed-in-is-one-machine-of-notes.md)                                | One account signed in is one machine of notes                                                        | D-35                              |
 | [0027](0027-any-account-may-be-signed-in-and-there-is-no-import.md)                          | Any account may be signed in, and there is no import                                                 | D-34                              |
+| [0028](0028-the-review-agents-come-from-review-kit-and-follow-its-rules.md) | The review agents come from review-kit and follow its rules | D-36 |
+| [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) | The whole history is read, as fast as the browser reads it | D-37 |
 
 ## Template
 

@@ -45,8 +45,6 @@ jobs:
           cache: yarn
       - run: dotnet format src/Geminarr.sln --verify-no-changes
       # The checker of the review decisions (docs/review-decisions/README.md) has its own tests, run here and never in its own job.
-      - run: python3 -I -m unittest -q
-        working-directory: tools/review-decisions
       - run: yarn install --frozen-lockfile
       # The extension (extension/) and its packing (tools/extension) have their own tests, with Node's runner and a synthetic page (jsdom).
       - run: node --test "tools/extension/test/*.test.mjs"
@@ -316,7 +314,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

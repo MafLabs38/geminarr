@@ -12,16 +12,25 @@ namespace Geminarr.Core.Extension;
 /// </summary>
 public sealed partial class ExtensionService
 {
-    public const int MaxPushedItems = 500;
+    /// <summary>The most conversations that a list may hold: what a body of a push holds (an id and a title are a few hundred bytes), not a bound on the history. The whole list is taken (ADR 0029).</summary>
+    public const int MaxPushedItems = 20_000;
 
-    /// <summary>The most conversations that one answer asks the extension to open: the extension opens no more (`MAX_TABS_PER_ANSWER`), so what is asked past it would be lost. The recent ones come first, the backfill takes what is left.</summary>
+    /// <summary>
+    /// The most conversations that one answer asks the extension to open: each is a window of the browser, and the browser has the memory for a few of them at once. The extension opens no more (`MAX_TABS_PER_ANSWER`), so
+    /// what is asked past it would be lost. The recent ones come first, the backfill takes what is left, and the next round comes soon while the history is walked (ADR 0029).
+    /// </summary>
     public const int MaxOpenPerAnswer = 25;
 
     /// <summary>What <c>last_error</c> of a conversation says when it could not be read to its beginning.</summary>
     public const string UnfinishedReason = "unfinished-read";
     public const int MaxTitleLength = 300;
-    public const int MaxTurns = 2_000;
-    public const int MaxTurnLength = 200_000;
+    /// <summary>The most turns of a conversation: what its length allows (a turn holds a character at least), so that it is never what refuses a conversation.</summary>
+    public const int MaxTurns = MaxConversationLength;
+
+    /// <summary>
+    /// The longest conversation, in characters: what a body of a push holds once it is JSON (<c>ExtensionController</c>), in a container that has little memory. A single turn may be all of it: a long turn is cut further on
+    /// (<see cref="ConversationLines.MaxTurnCharacters"/>, then by Mnemarr), never the reason why a whole conversation is refused.
+    /// </summary>
     public const int MaxConversationLength = 2_000_000;
     public const int MaxVersionLength = 32;
     public const int MaxLabels = 4;
@@ -67,7 +76,7 @@ public sealed partial class ExtensionService
             return ExtensionPushResult.Refused("The reader of this Geminarr is not the web one (GEMINARR__READER__KIND).");
         }
 
-        var roundEvery = TimeSpan.FromMinutes(_options.Value.RoundMinutes);
+        var roundEvery = RoundEvery();
         var wake = _inbox.Wake;
         var (round, signOut) = _inbox.TakeListenHints(_clock.GetUtcNow(), roundEvery);
         if (round || signOut)
@@ -131,9 +140,16 @@ public sealed partial class ExtensionService
     /// <summary>The extension says that it is there (<c>hello</c>, every half minute), or that a page of the assistant that a person has open has just loaded (<c>page</c>: a sign-in ends on one): it is told whether to run a round now, and whether to sign the account out. Nothing is recorded of the session by it.</summary>
     private ExtensionPushResult Hello(bool pageLoaded)
     {
-        var (round, signOut) = _inbox.TakeHints(_clock.GetUtcNow(), TimeSpan.FromMinutes(_options.Value.RoundMinutes), pageLoaded);
+        var (round, signOut) = _inbox.TakeHints(_clock.GetUtcNow(), RoundEvery(), pageLoaded);
         return ExtensionPushResult.Hints(round, signOut);
     }
+
+    /// <summary>
+    /// How long between two rounds: short while the history is walked (the last list had conversations that were never read, and some were asked for), so that the next of them are asked for as soon as the extension has read
+    /// the last ones (it opens no list while a page of its own is open); the usual pace otherwise (ADR 0029).
+    /// </summary>
+    private TimeSpan RoundEvery() =>
+        TimeSpan.FromMinutes(_inbox.WalkingHistory && !_inbox.Disconnected ? _options.Value.HistoryRoundMinutes : _options.Value.RoundMinutes);
 
     /// <summary>The labels of the account button of the page, as many as the page has links to it and no more than a few: what they say is read by <see cref="AccountLabel"/>, which bounds each of them.</summary>
     private static IReadOnlyList<string?> Labels(ExtensionPushRequest request) => request.Labels is { } labels ? [.. labels.Take(MaxLabels)] : [];
@@ -255,14 +271,16 @@ public sealed partial class ExtensionService
             .Take(_reader.Value.MaxOpenPerPass)
             .Select(header => header.Id)
             .ToList();
-        // The history is walked slowly (SPEC §6.3): a few conversations that were never seen, below the ones that a pass looks at. Once they are all known nothing more is asked, so no flag says that it is done.
-        if (!disconnected)
-        {
-            wanted.AddRange(ConversationSelection.ToBackfill(headers, _reader.Value, id => _conversations.Get(id) is not null, header => _inbox.Has(header.Id) || _inbox.IsUnreadable(header) || _inbox.IsUnfinished(header.Id, _clock.GetUtcNow())).Select(header => header.Id));
-        }
-
+        // The history is walked as fast as the browser reads it (ADR 0029): the conversations that were never seen, below the ones that a pass looks at, as many as an answer opens. Once they are all known nothing more is asked,
+        // so no flag says that it is done.
+        var backfill = disconnected
+            ? []
+            : ConversationSelection.ToBackfill(headers, _reader.Value, id => _conversations.Get(id) is not null, header => _inbox.Has(header.Id) || _inbox.IsUnreadable(header) || _inbox.IsUnfinished(header.Id, _clock.GetUtcNow())).Select(header => header.Id).ToList();
+        var recent = wanted.Count;
+        wanted.AddRange(backfill);
         wanted = [.. wanted.Take(MaxOpenPerAnswer)];
         _inbox.Ask(wanted, _clock.GetUtcNow());
+        _inbox.WalkingHistory = wanted.Count > recent;
         // A conversation that Geminarr holds whole (everything it knows was sent, nothing waits) can be read from its end: the extension may stop when it finds again what Geminarr has (ADR 0025).
         return ExtensionPushResult.Ok(wanted, [.. wanted.Where(id => CanBeReadFromItsEnd(_conversations.Get(id), waiting.Contains(id)))]);
     }
@@ -288,9 +306,9 @@ public sealed partial class ExtensionService
         var total = 0;
         foreach (var turn in pushed)
         {
-            if (turn is null || turn.Role is not ("user" or "assistant") || string.IsNullOrWhiteSpace(turn.Text) || turn.Text.Length > MaxTurnLength)
+            if (turn is null || turn.Role is not ("user" or "assistant") || string.IsNullOrWhiteSpace(turn.Text))
             {
-                return ExtensionPushResult.Refused("A turn is spoken by the user or the assistant, and holds a text of at most " + MaxTurnLength + " characters.");
+                return ExtensionPushResult.Refused("A turn is spoken by the user or the assistant, and holds a text.");
             }
 
             total += turn.Text.Length;

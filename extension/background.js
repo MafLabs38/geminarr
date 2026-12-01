@@ -1,5 +1,5 @@
 // The only place that talks to Geminarr, and the one that opens the pages of the assistant. Its address and its token come from the policy of the browser (managed storage), never from the code,
-// and it only ever sends to that address. A page of the assistant is opened in the background, read by content.js, and closed.
+// and it only ever sends to that address. A page of the assistant is opened in a window that is not focused, read by content.js, and closed.
 const ORIGIN = '__ASSISTANT_ORIGIN__';
 const SWEEP_ALARM = 'sweep';
 const UPDATE_ALARM = 'update';
@@ -21,15 +21,15 @@ const SIGN_OUT_KEY = 'signOutAt';
 // The sign-out is not started again for this long (the same order, answered twice by two requests at once); a new *Disconnect* of the operator a moment later is done. Geminarr keeps asking until it hears that nobody is signed in.
 const SIGN_OUT_EVERY_MS = 10 * 1000;
 const WORK_TAB_PREFIX = 'workTab:';
-// A page that has not answered after this long is closed: a hung tab must not pile up.
-const TAB_LIFETIME_MS = 5 * 60 * 1000;
+// A page that has not answered after this long is closed: a hung tab must not pile up. A page reads for a little less (content.js: LIST_READ_MS, CHAT_READ_MS), so that what it read is sent before it is closed.
+const TAB_LIFETIME_MS = 15 * 60 * 1000;
 // At most this many conversations are opened for one answer, whatever the answer says: a tab is a page of the browser that holds the session.
 // (The recent ones that changed, and the few older ones that the backfill brings, SPEC §6.3.)
 // (The same number as `ExtensionService.MaxOpenPerAnswer`: Geminarr asks for no more.)
 const MAX_TABS_PER_ANSWER = 25;
 // The pages of one answer are opened one after the other, a pause of 1 to 4 seconds between two (SPEC §6.4): a person does not open twenty conversations at the same instant.
-// The size of the window of a conversation: a screen that shows a few turns (the page brings in the turns around what is shown).
-const CONVERSATION_WINDOW = { width: 1000, height: 800 };
+// The size of a window that the extension opens: a screen that shows a few turns of a conversation, or the list at the side (the page brings in what is shown, and nothing of a page that is not).
+const WORK_WINDOW = { width: 1000, height: 800 };
 const OPEN_PAUSE_MIN_MS = 1000;
 const OPEN_PAUSE_SPREAD_MS = 3000;
 // Not a secret, only a spread of the pauses: the browser's own source of randomness is used, so that nothing here is a generator to be careful with.
@@ -82,28 +82,27 @@ async function isProbeTab(tabId) {
   );
 }
 
-async function openInBackground(path) {
-  const tab = await chrome.tabs.create({ url: `${ORIGIN}${path}`, active: false });
-  await chrome.storage.session.set({ [workTabKey(tab.id)]: Date.now() });
-}
-
 /**
- * A conversation is read in a window of its own, not focused. A page of a tab that is in the background is not shown, and the assistant brings in the older turns of a conversation only for a page that is shown: read in
- * a tab that nobody sees, a conversation comes without its beginning. A window is shown, and the tab that a person looks at (signing in, for one) is left alone.
+ * A page is read in a window of its own, not focused, and the tab that a person looks at (signing in, for one) is left alone. A tab in the background is not shown, and the browser slows down the timers of a page that is
+ * hidden: the assistant fills its list of conversations, and brings in the older turns of a conversation, only for a page that is shown. Read in a tab that nobody sees, the list came back empty and a conversation without
+ * its beginning. Gives back the tab of the window.
  */
-async function openConversation(id, anchored) {
+async function openWindow(path) {
   const opened = await chrome.windows.create({
-    url: `${ORIGIN}/app/${id}`,
+    url: `${ORIGIN}${path}`,
     focused: false,
-    width: CONVERSATION_WINDOW.width,
-    height: CONVERSATION_WINDOW.height,
+    width: WORK_WINDOW.width,
+    height: WORK_WINDOW.height,
   });
   const tab = opened.tabs?.[0];
-  if (tab) {
-    await chrome.storage.session.set({ [workTabKey(tab.id)]: Date.now() });
-    // Geminarr holds this conversation whole: the page may read its end only.
-    if (anchored) await chrome.storage.session.set({ [probeTabKey(tab.id)]: true });
-  }
+  if (tab) await chrome.storage.session.set({ [workTabKey(tab.id)]: Date.now() });
+  return tab;
+}
+
+async function openConversation(id, anchored) {
+  const tab = await openWindow(`/app/${id}`);
+  // Geminarr holds this conversation whole: the page may read its end only.
+  if (tab && anchored) await chrome.storage.session.set({ [probeTabKey(tab.id)]: true });
 }
 
 async function closeTab(tabId) {
@@ -119,7 +118,7 @@ async function hasWorkTab() {
 async function openTheList() {
   try {
     // A round that finds the last one still reading (a slow page) waits: the sweep closes what hangs.
-    if ((await settings()) && !(await hasWorkTab())) await openInBackground('/app');
+    if ((await settings()) && !(await hasWorkTab())) await openWindow('/app');
   } catch {
     // The browser could not open the page: the next round asks again. A failed round never stops the request that waits for the orders of Geminarr.
   }

@@ -32,9 +32,10 @@ public sealed class ReaderOptions
     public int MaxOpenPerPass { get; set; } = 5;
 
     /// <summary>
-    /// How many conversations older than the ones that a pass looks at are also opened in a pass, until the end of the list is read (SPEC §6.3): the history is walked slowly, on purpose. 0 switches it off.
+    /// How many conversations older than the ones that a pass looks at are also asked for in a round, until the end of the list is read (SPEC §6.3): the history is walked as fast as the browser reads it, a round coming
+    /// as soon as the last one was read (ADR 0029). 0 switches it off.
     /// </summary>
-    public int BackfillPerPass { get; set; } = 10;
+    public int BackfillPerPass { get; set; } = 20;
 
     /// <summary>Reading never lasts longer than this (sending and the heartbeat are not bounded by it).</summary>
     public int PassTimeoutMinutes { get; set; } = 5;
@@ -51,8 +52,8 @@ public sealed class ReaderOptions
 
 public sealed class ReaderOptionsValidator : IValidateOptions<ReaderOptions>
 {
-    /// <summary>The most that a pass backfills: the extension opens the pages of a pass one after the other, and a pass that opened many would be a burst.</summary>
-    public const int MaxBackfillPerPass = 20;
+    /// <summary>The most that a round backfills: what an answer asks the extension to open (each conversation is a window of the browser, ADR 0029).</summary>
+    public const int MaxBackfillPerPass = Extension.ExtensionService.MaxOpenPerAnswer;
 
     public ValidateOptionsResult Validate(string? name, ReaderOptions options)
     {
