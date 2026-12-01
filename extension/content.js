@@ -72,7 +72,9 @@ async function whoIsSignedIn() {
 function scrollerOfTheList() {
   const list = document.querySelector(SELECTORS.list);
   return (
-    list?.closest(SELECTORS.scroller) ?? list?.querySelector(SELECTORS.scroller) ?? document.querySelector(SELECTORS.scroller)
+    list?.closest(SELECTORS.scroller) ??
+    list?.querySelector(SELECTORS.scroller) ??
+    document.querySelector(SELECTORS.scroller)
   );
 }
 
@@ -106,7 +108,7 @@ async function scrollToTheEnd(scroller) {
   }
   if (conversationLinks().length === 0) return { ...report, ended: 'empty' };
   report.firstAfterMs = spent;
-  for (let steady = 0; steady < LIST_STEADY_LOOKS; ) {
+  for (let steady = 0; steady < LIST_STEADY_LOOKS;) {
     if (spent >= LIST_READ_MS) return { ...report, ended: 'time' };
     const links = conversationLinks();
     scroller.scrollTop = scroller.scrollHeight;

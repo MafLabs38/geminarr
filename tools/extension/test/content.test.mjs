@@ -14,7 +14,8 @@ const SIGN_IN = '<a href="https://accounts.example/ServiceLogin?continue=x">Sign
 const list = (links) => '<conversations-list><infinite-scroller>' + links + '</infinite-scroller></conversations-list>';
 const link = (id, title = id) => `<a href="/app/${id}">${title}</a>`;
 // What a list says of how it was read is checked on its own: the rest is compared whole.
-const withoutReport = (sent) => sent.map(({ report, ...rest }) => rest);
+const withoutReport = (sent) =>
+  sent.map((message) => Object.fromEntries(Object.entries(message).filter(([key]) => key !== 'report')));
 
 /**
  * Runs the content script on a synthetic page, with waits that take no time. `onWait(n)` is called at each wait with its number, to let a page change while the script is looking at it.
@@ -121,7 +122,13 @@ describe('the list page', () => {
         labels: [],
       },
     ]);
-    assert.deepEqual(sent[0].report, { firstAfterMs: 0, scrolls: 3, ended: 'end', visibility: 'prerender', width: null });
+    assert.deepEqual(sent[0].report, {
+      firstAfterMs: 0,
+      scrolls: 3,
+      ended: 'end',
+      visibility: 'prerender',
+      width: null,
+    });
   });
 
   it('sends the label of the account button with the list, a few of them at most, and nothing when the page has none', async () => {
@@ -169,7 +176,12 @@ describe('the list page', () => {
       // jsdom has no layout, so a scroll is not kept: what is scrolled is recorded instead.
       beforeStart: (document) => {
         for (const element of document.querySelectorAll('infinite-scroller'))
-          Object.defineProperty(element, 'scrollTop', { set: () => scrolled.push(element.id), get: () => 0 });
+          Object.defineProperty(element, 'scrollTop', {
+            set: () => {
+              scrolled.push(element.id);
+            },
+            get: () => 0,
+          });
       },
     });
 
