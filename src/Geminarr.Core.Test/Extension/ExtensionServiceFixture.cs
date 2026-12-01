@@ -31,8 +31,8 @@ public sealed class ExtensionServiceFixture : IDisposable
         _workspace.Dispose();
     }
 
-    private ExtensionService Subject(ReaderKind kind = ReaderKind.Web, int maxOpen = 5, int maxListed = 40, int roundMinutes = 15, int backfill = 10) =>
-        new(_inbox, _conversations, _outbox, _trigger, Options.Of(new ReaderOptions { Kind = kind, MaxOpenPerPass = maxOpen, MaxListed = maxListed, BackfillPerPass = backfill }), Options.Of(new ExtensionOptions { RoundMinutes = roundMinutes }), _clock);
+    private ExtensionService Subject(ReaderKind kind = ReaderKind.Web, int maxOpen = 5, int maxListed = 40, int roundMinutes = 15, int backfill = 10, int historyMinutes = 1) =>
+        new(_inbox, _conversations, _outbox, _trigger, Options.Of(new ReaderOptions { Kind = kind, MaxOpenPerPass = maxOpen, MaxListed = maxListed, BackfillPerPass = backfill }), Options.Of(new ExtensionOptions { RoundMinutes = roundMinutes, HistoryRoundMinutes = historyMinutes }), _clock);
 
     private static PushedItem Item(string? id, string? title = "T") => new(id, title);
 
@@ -1071,4 +1071,32 @@ public sealed class ExtensionServiceFixture : IDisposable
         _clock.Advance(TimeSpan.FromMinutes(1));
         subject.Handle(hello).Round.Should().BeFalse("everything is known: back to the usual pace");
     }
+
+    [Fact]
+    public void should_ask_for_the_history_at_the_pace_that_is_set()
+    {
+        var subject = Subject(maxListed: 2, backfill: 3, historyMinutes: 3);
+        var hello = new ExtensionPushRequest("hello", null, null, null, null, null, "1.0.0");
+        subject.Handle(ListOfMany(10));
+
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        subject.Handle(hello).Round.Should().BeFalse("the pace of the history is three minutes here");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        subject.Handle(hello).Round.Should().BeTrue();
+    }
+
+    [Fact]
+    public void should_keep_the_usual_pace_when_a_list_asks_for_nothing_of_the_history_or_the_operator_disconnected()
+    {
+        var hello = new ExtensionPushRequest("hello", null, null, null, null, null, "1.0.0");
+        Subject(maxListed: 40, backfill: 3).Handle(ListOfMany(10));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Subject().Handle(hello).Round.Should().BeFalse("every conversation of the list is a recent one: there is no history to walk");
+
+        Subject(maxListed: 2, backfill: 3).Handle(ListOfMany(10));
+        _inbox.RequestSignOut();
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        Subject().Handle(hello).Round.Should().BeFalse("the operator disconnected: the page is not visited at the pace of the history");
+    }
 }
+

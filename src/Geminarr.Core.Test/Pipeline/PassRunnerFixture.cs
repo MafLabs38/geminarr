@@ -83,6 +83,21 @@ public sealed class PassRunnerFixture : IDisposable
     }
 
     [Fact]
+    public async Task should_walk_the_history_to_the_end_of_the_list_however_long_it_is()
+    {
+        // Before ADR 0029 a pass looked no further than 540 conversations down the list: the ones below were never read.
+        SayMany(600);
+        foreach (var rank in Enumerable.Range(2, 588))
+        {
+            _conversations.Save(new ConversationRecord($"c{rank}", ConversationLines.TitleHashOf($"Title {rank}"), _clock.GetUtcNow(), _clock.GetUtcNow(), null, rank, 1, 1, null, 0, ConversationSources.Web, ConversationStates.Synced, null));
+        }
+
+        await Subject(options: new ReaderOptions { MaxListed = 2, MaxOpenPerPass = 2, BackfillPerPass = 3 }).RunAsync(TestContext.Current.CancellationToken);
+
+        _reader.Opened.Should().Equal("c0", "c1", "c590", "c591", "c592");
+    }
+
+    [Fact]
     public async Task should_not_walk_the_history_while_nothing_is_known_of_what_mnemarr_holds()
     {
         SayMany(6);

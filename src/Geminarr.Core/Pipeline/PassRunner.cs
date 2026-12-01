@@ -18,8 +18,6 @@ public sealed class PassRunner
     /// <summary>The positions Mnemarr holds are asked for at the first pass and about every hour (SPEC §5.3).</summary>
     private static readonly TimeSpan PositionsRefresh = TimeSpan.FromHours(1);
 
-    /// <summary>How far below the conversations that a pass looks at the backfill may reach: the most that a list holds (the extension sends no more).</summary>
-
     /// <summary>How many waiting batches are read at a time.</summary>
     private const int OutboxPageSize = 20;
 

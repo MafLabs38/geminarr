@@ -149,7 +149,7 @@ public sealed partial class ExtensionService
     /// the last ones (it opens no list while a page of its own is open); the usual pace otherwise (ADR 0029).
     /// </summary>
     private TimeSpan RoundEvery() =>
-        TimeSpan.FromMinutes(_inbox.WalkingHistory ? _options.Value.HistoryRoundMinutes : _options.Value.RoundMinutes);
+        TimeSpan.FromMinutes(_inbox.WalkingHistory && !_inbox.Disconnected ? _options.Value.HistoryRoundMinutes : _options.Value.RoundMinutes);
 
     /// <summary>The labels of the account button of the page, as many as the page has links to it and no more than a few: what they say is read by <see cref="AccountLabel"/>, which bounds each of them.</summary>
     private static IReadOnlyList<string?> Labels(ExtensionPushRequest request) => request.Labels is { } labels ? [.. labels.Take(MaxLabels)] : [];

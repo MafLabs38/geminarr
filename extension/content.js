@@ -22,6 +22,9 @@ const LIST_FIRST_MS = 30 * 1000;
 const LIST_STEADY_LOOKS = 3;
 // The list is read for this long at most, whatever its length: the worker closes a page after fifteen minutes (TAB_LIFETIME_MS). A list that was not read to its end in that time is sent as it is, and said not to be complete.
 const LIST_READ_MS = 14 * 60 * 1000;
+// The most conversations that Geminarr takes in one list: what one request holds (ExtensionService.MaxPushedItems), not a bound on the history. A longer list is cut here, the most recent first, and said not to be complete:
+// sent whole, it would be refused at every round.
+const MAX_ITEMS = 20_000;
 const STABLE_ROUNDS = 6;
 // A conversation is read from its end to its beginning, a window at a time: each step is this share of the height of the screen (the windows overlap), the page gets this long to show what it brings in, and the top must stay
 // the top for a few looks. There is no bound on the length of a conversation, which is only text: a read is bounded by its time (the tab lives fifteen minutes), and by a page that stops answering the scroll.
@@ -128,13 +131,19 @@ async function readList() {
   if (who === 'out') return send({ kind: 'state', signedIn: false });
   const scroller = await listThatScrolls();
   if (!scroller) return send({ kind: 'broken', step: 'list' });
-  // The whole list is sent, however long: a list that was still growing when the time ran out is not the whole history, and Geminarr is told which it is.
+  // The whole list is sent, up to what Geminarr takes: a list that was still growing when the time ran out, or that was cut, is not the whole history, and Geminarr is told which it is.
   const report = await scrollToTheEnd(scroller);
   const items = conversationLinks().map(({ link, match }) => ({ id: match[1], title: (link.innerText ?? '').trim() }));
   // The same conversation can be linked twice on a page: the first place is its place.
   const seen = new Set();
   const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
-  return send({ kind: 'list', items: unique, complete: report.ended !== 'time', labels: accountLabels(), report });
+  return send({
+    kind: 'list',
+    items: unique.slice(0, MAX_ITEMS),
+    complete: report.ended !== 'time' && unique.length <= MAX_ITEMS,
+    labels: accountLabels(),
+    report,
+  });
 }
 
 // What the page says to a screen reader only (the label "You said", a summary of the message): it is not what was said, and it would come first in the text of a turn.

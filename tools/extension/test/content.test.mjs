@@ -282,6 +282,15 @@ describe('the list page', () => {
     assert.ok(sent[0].items.length > 500, 'what was read is sent, however long');
   });
 
+  it('cuts a list at what Geminarr takes, the most recent first, and says that it is not complete', async () => {
+    const many = Array.from({ length: 20_001 }, (_, i) => link(`c${i}`)).join('');
+    const { sent } = await run(SIGNED_IN + list(many), '/app');
+
+    assert.equal(sent[0].items.length, 20_000);
+    assert.equal(sent[0].items[0].id, 'c0');
+    assert.equal(sent[0].complete, false, 'sent whole, it would be refused at every round');
+  });
+
   it('sends a long list whole, the most recent first, and says that it is complete', async () => {
     const many = Array.from({ length: 3000 }, (_, i) => link(`c${i}`)).join('');
     const { sent } = await run(SIGNED_IN + list(many), '/app');

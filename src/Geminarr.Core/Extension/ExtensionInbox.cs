@@ -37,7 +37,7 @@ public sealed class ExtensionInbox
     /// <summary>How long what the extension handed over, or what it was asked for, is kept when no pass takes it: the next round brings it again.</summary>
     public static readonly TimeSpan HeldFor = TimeSpan.FromHours(1);
 
-    /// <summary>A conversation that the extension could not read to its beginning is not asked for again for this long (a very long one, or a page that stopped following the scroll): it would be four minutes of a window at every round.</summary>
+    /// <summary>A conversation that the extension could not read to its beginning is not asked for again for this long (a very long one, or a page that stopped following the scroll): it would be fourteen minutes of a window at every round.</summary>
     public static readonly TimeSpan UnfinishedFor = TimeSpan.FromHours(6);
 
     private readonly Lock _gate = new();
