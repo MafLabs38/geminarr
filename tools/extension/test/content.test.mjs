@@ -262,7 +262,7 @@ describe('the list page', () => {
 
   it('opens the side panel when it is closed, reads the list, and closes it again', async () => {
     // Seen on the real page: closed, the panel holds no conversation, and the account keeps it closed in every new window.
-    const page = `${SIGNED_IN}<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button><button id="close"><mat-icon fonticon="side_nav_collapse"></mat-icon></button>${list('')}</bard-sidenav>`;
+    const page = `${SIGNED_IN}<bard-sidenav class="collapsed"><button data-test-id="side-nav-sparkle-button">Open</button><gem-icon-button class="close-sidenav-button"><button id="close">Close</button></gem-icon-button>${list('')}</bard-sidenav>`;
     const clicks = [];
     const { sent, dom } = await run(page, '/app', {
       beforeStart: (document) => {
@@ -286,6 +286,24 @@ describe('the list page', () => {
     assert.equal(sent[0].report.panel, 'opened');
     assert.deepEqual(clicks, ['open', 'close'], 'the panel is left as the person had it');
     assert.ok(dom.window.document.querySelector('bard-sidenav').classList.contains('collapsed'));
+  });
+
+  it('waits for the button of a closed side panel, drawn a little after the panel', async () => {
+    const page = `${SIGNED_IN}<bard-sidenav class="collapsed">${list('')}</bard-sidenav>`;
+    const { sent } = await run(page, '/app', {
+      onWait: (n, document) => {
+        if (n !== 4) return;
+        const nav = document.querySelector('bard-sidenav');
+        nav.insertAdjacentHTML('afterbegin', '<button data-test-id="side-nav-sparkle-button">Open</button>');
+        nav.querySelector('button').addEventListener('click', () => {
+          nav.classList.remove('collapsed');
+          nav.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+        });
+      },
+    });
+
+    assert.equal(sent[0].report.panel, 'opened');
+    assert.equal(sent[0].items.length, 1);
   });
 
   it('clicks nothing when the side panel is open', async () => {

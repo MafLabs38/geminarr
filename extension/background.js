@@ -323,6 +323,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 });
 chrome.runtime.onInstalled.addListener(() => void round());
 chrome.runtime.onStartup.addListener(() => void round());
+// The browser applies a new version of an extension only when the extension is idle, and this one never is (it keeps a request open to Geminarr): it is loaded again as soon as a new version is there.
+chrome.runtime.onUpdateAvailable.addListener(() => chrome.runtime.reload());
 chrome.alarms.onAlarm.addListener((alarm) => {
   switch (alarm.name) {
     case SWEEP_ALARM:

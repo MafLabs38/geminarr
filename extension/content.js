@@ -13,7 +13,7 @@ const SELECTORS = {
   // The side panel that holds the list. Closed, the page leaves the conversations out of it, and keeps that choice for the account (seen on the real page): the extension opens it to read the list and closes it again.
   sidePanel: 'bard-sidenav',
   openSidePanel: 'button[data-test-id="side-nav-sparkle-button"]',
-  closeSidePanelIcon: 'mat-icon[fonticon="side_nav_collapse"]',
+  closeSidePanel: '.close-sidenav-button button',
   turn: 'user-query, model-response',
   turnText: 'user-query-content, message-content',
 };
@@ -94,16 +94,22 @@ function sidePanelClosed() {
  * Opens the side panel when it is closed, and says how it was found: `open`, `opened` (this extension opened it, and closes it again once the list is read: the choice of the person is kept), or `closed` (closed, and
  * no button to open it: the page is not what this knows).
  */
-function openSidePanel() {
-  if (!sidePanelClosed()) return 'open';
-  const button = document.querySelector(SELECTORS.openSidePanel);
-  if (!button) return 'closed';
-  button.click();
-  return 'opened';
+async function openSidePanel() {
+  // The button is drawn a little after the panel: it is asked for as long as the account was.
+  for (let i = 0; i < MAX_PAGE_POLLS; i++) {
+    if (!sidePanelClosed()) return 'open';
+    const button = document.querySelector(SELECTORS.openSidePanel);
+    if (button) {
+      button.click();
+      return 'opened';
+    }
+    await wait(POLL_MS);
+  }
+  return 'closed';
 }
 
 function closeSidePanel() {
-  document.querySelector(SELECTORS.closeSidePanelIcon)?.closest('button')?.click();
+  document.querySelector(SELECTORS.closeSidePanel)?.click();
 }
 
 /** The list that scrolls, or nothing: it shows a little after the account does (seen on the real page), so it is asked for as long as the account was. */
@@ -157,7 +163,7 @@ async function readList() {
   // One word per page: a page that nobody is signed in to says so and has no list; a page of an account sends its list, which says as much; a page that is neither is not what this knows.
   if (who === 'unknown') return send({ kind: 'broken', step: 'page' });
   if (who === 'out') return send({ kind: 'state', signedIn: false });
-  const panel = openSidePanel();
+  const panel = await openSidePanel();
   const scroller = await listThatScrolls();
   if (!scroller) return send({ kind: 'broken', step: 'list' });
   // The whole list is sent, up to what Geminarr takes: a list that was still growing when the time ran out, or that was cut, is not the whole history, and Geminarr is told which it is.

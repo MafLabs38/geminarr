@@ -1,6 +1,6 @@
 # 0022 — The reader is an extension in the browser that a person signed in to
 
-- **Status**: accepted; its bounds on a read (four minutes) and on a page (five minutes) are superseded by [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) (fourteen and fifteen)
+- **Status**: accepted; its bounds on a read (four minutes) and on a page (five minutes) are superseded by [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) (fourteen and fifteen); its policy also sets `override_update_url`, and the extension opens the side panel it needs ([0030](0030-the-reader-opens-the-side-panel-and-the-browser-takes-its-new-versions.md))
 - **Date**: 2026-11-18
 - **Spec**: D-30 (supersedes D-16); D-08, D-09, D-11 still hold
 

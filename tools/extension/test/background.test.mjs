@@ -26,6 +26,7 @@ async function load({
   const calls = {
     delays: [],
     fetch: [],
+    reloads: 0,
     created: [],
     removed: [],
     alarmsCreated: [],
@@ -97,6 +98,8 @@ async function load({
       onMessage: { addListener: (fn) => (listeners.message = fn) },
       onInstalled: { addListener: (fn) => (listeners.installed = fn) },
       onStartup: { addListener: (fn) => (listeners.startup = fn) },
+      onUpdateAvailable: { addListener: (fn) => (listeners.updateAvailable = fn) },
+      reload: () => calls.reloads++,
     },
   };
   chrome.tabs.onUpdated = { addListener: (fn) => (listeners.updated = fn) };
@@ -352,6 +355,14 @@ describe('what the extension opens and closes', () => {
 
     assert.deepEqual(calls.removed, [7]);
     assert.deepEqual([...session.keys()].sort(), ['somethingElse', 'workTab:8']);
+  });
+
+  it('loads itself again as soon as a new version is there: the browser would wait for it to be idle, and it never is', async () => {
+    const { calls, listeners } = await load();
+
+    listeners.updateAvailable({ version: '9.9.9' });
+
+    assert.equal(calls.reloads, 1);
   });
 
   it('asks the browser for a new version of itself, and is not troubled by an answer that says no', async () => {
