@@ -63,7 +63,7 @@ public sealed partial class SecretMaskerFixture
     [Fact]
     public void should_finish_in_time_on_the_longest_text_made_of_the_characters_of_a_scheme()
     {
-        var text = new string('a', Geminarr.Core.Extension.ExtensionService.MaxTurnLength);
+        var text = new string('a', Geminarr.Core.Extension.ExtensionService.MaxConversationLength);
 
         // A rule that backtracks on this text would throw (every rule has a time limit), not hang.
         SecretMasker.Mask(text).Should().Be(text);

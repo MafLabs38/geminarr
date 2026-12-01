@@ -19,7 +19,6 @@ public sealed class PassRunner
     private static readonly TimeSpan PositionsRefresh = TimeSpan.FromHours(1);
 
     /// <summary>How far below the conversations that a pass looks at the backfill may reach: the most that a list holds (the extension sends no more).</summary>
-    private const int BackfillWindow = 500;
 
     /// <summary>How many waiting batches are read at a time.</summary>
     private const int OutboxPageSize = 20;
@@ -235,8 +234,8 @@ public sealed class PassRunner
             }
 
             var reading = _settings.Reading;
-            // The window goes past what a pass looks at when the history is walked (SPEC §6.3): the conversations below it are the backfill's.
-            var window = reading.BackfillPerPass > 0 ? reading.MaxListed + BackfillWindow : reading.MaxListed;
+            // The window is the whole list when the history is walked (SPEC §6.3, ADR 0029): the conversations below what a pass looks at are the backfill's.
+            var window = reading.BackfillPerPass > 0 ? int.MaxValue : reading.MaxListed;
             var headers = await FromReader(() => _settings.Reader.ListRecentAsync(window, cancellationToken), cancellationToken);
             if (AccountMoved(state, account))
             {

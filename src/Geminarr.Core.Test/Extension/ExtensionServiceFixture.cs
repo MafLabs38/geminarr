@@ -417,10 +417,9 @@ public sealed class ExtensionServiceFixture : IDisposable
         AskFor("c1");
         Subject().Handle(ConversationOf("c1")).Accepted.Should().BeFalse();
         Subject().Handle(new ExtensionPushRequest("conversation", null, "c1", null, null, null, null)).Accepted.Should().BeFalse();
-        Subject().Handle(ConversationOf("c1", [.. Enumerable.Range(0, ExtensionService.MaxTurns + 1).Select(_ => new PushedTurn("user", "x"))])).Accepted.Should().BeFalse();
-        Subject().Handle(ConversationOf("c1", new PushedTurn("user", new string('x', ExtensionService.MaxTurnLength + 1)))).Accepted.Should().BeFalse();
-        var heavy = Enumerable.Range(0, 11).Select(_ => new PushedTurn("user", new string('x', ExtensionService.MaxTurnLength))).ToArray();
-        Subject().Handle(ConversationOf("c1", heavy)).Accepted.Should().BeFalse("the whole conversation is bounded too");
+        Subject().Handle(ConversationOf("c1", new PushedTurn("user", new string('x', ExtensionService.MaxConversationLength + 1)))).Accepted.Should().BeFalse("one turn may be the whole conversation, no more");
+        var heavy = Enumerable.Range(0, 2).Select(_ => new PushedTurn("user", new string('x', (ExtensionService.MaxConversationLength / 2) + 1))).ToArray();
+        Subject().Handle(ConversationOf("c1", heavy)).Accepted.Should().BeFalse("the whole conversation is bounded by what a request holds");
     }
 
     [Fact]
@@ -495,9 +494,9 @@ public sealed class ExtensionServiceFixture : IDisposable
         var subject = Subject();
 
         subject.Handle(ListOf([.. Enumerable.Range(0, ExtensionService.MaxPushedItems).Select(i => Item($"c{i}"))])).Accepted.Should().BeTrue();
-        subject.Handle(ConversationOf("c1", new PushedTurn("user", new string('x', ExtensionService.MaxTurnLength)))).Accepted.Should().BeTrue();
-        subject.Handle(ConversationOf("c2", [.. Enumerable.Range(0, ExtensionService.MaxTurns).Select(_ => new PushedTurn("user", "x"))])).Accepted.Should().BeTrue();
-        var whole = Enumerable.Range(0, ExtensionService.MaxConversationLength / ExtensionService.MaxTurnLength).Select(_ => new PushedTurn("user", new string('x', ExtensionService.MaxTurnLength))).ToArray();
+        subject.Handle(ConversationOf("c1", new PushedTurn("user", new string('x', ExtensionService.MaxConversationLength)))).Accepted.Should().BeTrue("a turn is never what refuses a conversation: it is cut further on");
+        subject.Handle(ConversationOf("c2", [.. Enumerable.Range(0, 20_000).Select(_ => new PushedTurn("user", "x"))])).Accepted.Should().BeTrue("a long conversation is not refused for its number of turns");
+        var whole = Enumerable.Range(0, 2).Select(_ => new PushedTurn("user", new string('x', ExtensionService.MaxConversationLength / 2))).ToArray();
         subject.Handle(ConversationOf("c3", whole)).Accepted.Should().BeTrue("the whole conversation may be as long as the bound says");
     }
 
@@ -1051,5 +1050,25 @@ public sealed class ExtensionServiceFixture : IDisposable
         list.Open.Should().BeEmpty("the page that is shown is not a session that is read, whatever it shows");
         AskFor("c1a2b3");
         subject.Handle(ConversationOf("c1a2b3", new PushedTurn("user", "Hello"))).Accepted.Should().BeFalse("a conversation that arrives after the disconnect is refused");
+    }
+
+    [Fact]
+    public void should_ask_for_the_history_at_its_own_pace_while_a_list_holds_conversations_that_were_never_read_and_go_back_to_the_usual_one_after()
+    {
+        var subject = Subject(maxListed: 2, backfill: 3);
+        var hello = new ExtensionPushRequest("hello", null, null, null, null, null, "1.0.0");
+        subject.Handle(ListOfMany(10)).Open.Should().Contain("c2", "the history is asked for");
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        subject.Handle(hello).Round.Should().BeTrue("the history is walked: the next round comes after a minute, not fifteen");
+
+        foreach (var id in Enumerable.Range(0, 10).Select(index => $"c{index}"))
+        {
+            _conversations.Save(new ConversationRecord(id, ConversationLines.TitleHashOf("T"), _clock.GetUtcNow(), _clock.GetUtcNow(), null, int.Parse(id[1..], System.Globalization.CultureInfo.InvariantCulture), 1, 1, null, 0, ConversationSources.Web, ConversationStates.Synced, null));
+        }
+
+        subject.Handle(ListOfMany(10));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        subject.Handle(hello).Round.Should().BeFalse("everything is known: back to the usual pace");
     }
 }

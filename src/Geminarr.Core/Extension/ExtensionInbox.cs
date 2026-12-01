@@ -420,6 +420,28 @@ public sealed class ExtensionInbox
         }
     }
 
+    private bool _walkingHistory;
+
+    /// <summary>Whether the last list asked for conversations of the history that were never read: the rounds then come at the pace of the history, not the usual one (ADR 0029). Told again by every list.</summary>
+    public bool WalkingHistory
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _walkingHistory;
+            }
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                _walkingHistory = value;
+            }
+        }
+    }
+
     /// <summary>Whether the operator disconnected and nobody has signed in since the sign-out was over: while it is, whatever the page was said to show is not the session.</summary>
     public bool Disconnected
     {

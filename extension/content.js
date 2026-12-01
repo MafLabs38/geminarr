@@ -7,24 +7,29 @@ const SELECTORS = {
   accountLabel: 'a[href*="SignOutOptions"][aria-label]',
   signedOut: 'a[href*="ServiceLogin"]',
   link: 'a[href]',
-  scroller: 'conversations-list infinite-scroller, infinite-scroller',
+  // The list of conversations, and the element that scrolls it: the page has another one (the conversation that is shown), so the one that holds the list is taken first.
+  list: 'conversations-list',
+  scroller: 'infinite-scroller',
   turn: 'user-query, model-response',
   turnText: 'user-query-content, message-content',
 };
 // The same bound as Geminarr's (an id of a conversation is at most 64 characters): a longer one is not a conversation of this page.
 const ID_IN_LINK = /\/app\/([A-Za-z0-9_-]{1,64})$/;
 const SCROLL_MS = 1500;
-const MAX_SCROLLS = 30;
-// The most conversations that Geminarr takes in one list.
-const MAX_ITEMS = 500;
+// The list of conversations fills in a few seconds after the account shows (two to five, seen on the real page): until a first conversation shows, the list is waited for this long, and only then is an empty list believed.
+const LIST_FIRST_MS = 30 * 1000;
+// The end of the list is when this many scrolls in a row brought nothing: one scroll that brought nothing may be a page that was slow to answer.
+const LIST_STEADY_LOOKS = 3;
+// The list is read for this long at most, whatever its length: the worker closes a page after fifteen minutes (TAB_LIFETIME_MS). A list that was not read to its end in that time is sent as it is, and said not to be complete.
+const LIST_READ_MS = 14 * 60 * 1000;
 const STABLE_ROUNDS = 6;
 // A conversation is read from its end to its beginning, a window at a time: each step is this share of the height of the screen (the windows overlap), the page gets this long to show what it brings in, and the top must stay
-// the top for a few looks. There is no bound on the length of a conversation, which is only text: a read is bounded by its time (the tab lives five minutes), and by a page that stops answering the scroll.
+// the top for a few looks. There is no bound on the length of a conversation, which is only text: a read is bounded by its time (the tab lives fifteen minutes), and by a page that stops answering the scroll.
 const CHAT_STEP = 0.7;
 const CHAT_SCROLL_MS = 300;
 const CHAT_STEADY_LOOKS = 3;
 const CHAT_STUCK_LOOKS = 5;
-const CHAT_READ_MS = 4 * 60 * 1000;
+const CHAT_READ_MS = 14 * 60 * 1000;
 // The end of a conversation that is read when Geminarr holds the rest: this many turns, enough for the last three that were sent (the anchor) and the ones that came after.
 const END_TURNS = 10;
 const POLL_MS = 500;
@@ -63,14 +68,55 @@ async function whoIsSignedIn() {
   return 'unknown';
 }
 
+/** The element that scrolls the list of conversations: the one around the list, or inside it, or the first of the page. */
+function scrollerOfTheList() {
+  const list = document.querySelector(SELECTORS.list);
+  return (
+    list?.closest(SELECTORS.scroller) ?? list?.querySelector(SELECTORS.scroller) ?? document.querySelector(SELECTORS.scroller)
+  );
+}
+
 /** The list that scrolls, or nothing: it shows a little after the account does (seen on the real page), so it is asked for as long as the account was. */
 async function listThatScrolls() {
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
-    const found = document.querySelector(SELECTORS.scroller);
+    const found = scrollerOfTheList();
     if (found) return found;
     await wait(POLL_MS);
   }
   return null;
+}
+
+/**
+ * Scrolls the list to its end and says how it went. The element that scrolls is scrolled to its bottom and the last conversation is brought into view: the page brings in the older ones when the end of the list is shown,
+ * whichever of its elements scrolls. `report` says, without a word of what the page shows, how long the first conversation took, how many scrolls, why the reading stopped (`end`: the list stopped growing; `time`: it was
+ * still growing when the time ran out; `empty`: no conversation showed), and whether the page was shown: what Geminarr logs, so that a list that comes back empty says why.
+ */
+async function scrollToTheEnd(scroller) {
+  const report = {
+    firstAfterMs: null,
+    scrolls: 0,
+    ended: 'end',
+    visibility: document.visibilityState ?? null,
+    width: typeof innerWidth === 'number' ? innerWidth : null,
+  };
+  let spent = 0;
+  while (conversationLinks().length === 0 && spent < LIST_FIRST_MS) {
+    await wait(POLL_MS);
+    spent += POLL_MS;
+  }
+  if (conversationLinks().length === 0) return { ...report, ended: 'empty' };
+  report.firstAfterMs = spent;
+  for (let steady = 0; steady < LIST_STEADY_LOOKS; ) {
+    if (spent >= LIST_READ_MS) return { ...report, ended: 'time' };
+    const links = conversationLinks();
+    scroller.scrollTop = scroller.scrollHeight;
+    links.at(-1)?.link.scrollIntoView?.({ block: 'end' });
+    report.scrolls++;
+    await wait(SCROLL_MS);
+    spent += SCROLL_MS;
+    steady = conversationLinks().length === links.length ? steady + 1 : 0;
+  }
+  return report;
 }
 
 async function readList() {
@@ -80,24 +126,13 @@ async function readList() {
   if (who === 'out') return send({ kind: 'state', signedIn: false });
   const scroller = await listThatScrolls();
   if (!scroller) return send({ kind: 'broken', step: 'list' });
-  // The end of the list is when a scroll brings nothing more: a list that was cut because the scrolls ran out is not the whole history, and Geminarr is told which it is.
-  let complete = false;
-  for (let i = 0; i < MAX_SCROLLS && !complete; i++) {
-    const seen = conversationLinks().length;
-    scroller.scrollTop = scroller.scrollHeight;
-    await wait(SCROLL_MS);
-    complete = conversationLinks().length === seen;
-  }
+  // The whole list is sent, however long: a list that was still growing when the time ran out is not the whole history, and Geminarr is told which it is.
+  const report = await scrollToTheEnd(scroller);
   const items = conversationLinks().map(({ link, match }) => ({ id: match[1], title: (link.innerText ?? '').trim() }));
   // The same conversation can be linked twice on a page: the first place is its place.
-  const unique = items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index);
-  // Geminarr takes no more than MAX_ITEMS: a longer list is cut here (the most recent first), and is then not complete.
-  return send({
-    kind: 'list',
-    items: unique.slice(0, MAX_ITEMS),
-    complete: complete && unique.length <= MAX_ITEMS,
-    labels: accountLabels(),
-  });
+  const seen = new Set();
+  const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id));
+  return send({ kind: 'list', items: unique, complete: report.ended !== 'time', labels: accountLabels(), report });
 }
 
 // What the page says to a screen reader only (the label "You said", a summary of the message): it is not what was said, and it would come first in the text of a turn.

@@ -13,6 +13,8 @@ const SIGNED_IN = '<a href="https://accounts.example/SignOutOptions?x=1">Account
 const SIGN_IN = '<a href="https://accounts.example/ServiceLogin?continue=x">Sign in</a>';
 const list = (links) => '<conversations-list><infinite-scroller>' + links + '</infinite-scroller></conversations-list>';
 const link = (id, title = id) => `<a href="/app/${id}">${title}</a>`;
+// What a list says of how it was read is checked on its own: the rest is compared whole.
+const withoutReport = (sent) => sent.map(({ report, ...rest }) => rest);
 
 /**
  * Runs the content script on a synthetic page, with waits that take no time. `onWait(n)` is called at each wait with its number, to let a page change while the script is looking at it.
@@ -21,9 +23,17 @@ const link = (id, title = id) => `<a href="/app/${id}">${title}</a>`;
 async function run(
   html,
   path,
-  { onWait = () => {}, rejectSends = false, mine = true, probe = false, partAnswer = () => ({ taken: false }) } = {},
+  {
+    onWait = () => {},
+    beforeStart = () => {},
+    rejectSends = false,
+    mine = true,
+    probe = false,
+    partAnswer = () => ({ taken: false }),
+  } = {},
 ) {
   const dom = new JSDOM(html, { url: `${ORIGIN}${path}` });
+  beforeStart(dom.window.document);
   // jsdom does not implement innerText: what a page shows is its text, without what is not displayed.
   function shown(node) {
     if (node.nodeType === 3) return node.textContent;
@@ -100,7 +110,7 @@ describe('the list page', () => {
     ].join('');
     const { sent } = await run(SIGNED_IN + list(links), '/app');
 
-    assert.deepEqual(sent, [
+    assert.deepEqual(withoutReport(sent), [
       {
         kind: 'list',
         items: [
@@ -111,6 +121,7 @@ describe('the list page', () => {
         labels: [],
       },
     ]);
+    assert.deepEqual(sent[0].report, { firstAfterMs: 0, scrolls: 3, ended: 'end', visibility: 'prerender', width: null });
   });
 
   it('sends the label of the account button with the list, a few of them at most, and nothing when the page has none', async () => {
@@ -125,10 +136,44 @@ describe('the list page', () => {
     assert.equal(sent[0].labels[0], 'Google Account: Jane Doe (jane@example.org)');
   });
 
-  it('sends an empty list for an account that has no conversation, and that says it is signed in', async () => {
-    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app');
+  it('sends an empty list for an account that has no conversation only after it waited for one, and says so', async () => {
+    const { sent, waits } = await run(`${SIGNED_IN}${list('')}`, '/app');
 
-    assert.deepEqual(sent, [{ kind: 'list', items: [], complete: true, labels: [] }]);
+    assert.deepEqual(withoutReport(sent), [{ kind: 'list', items: [], complete: true, labels: [] }]);
+    assert.equal(sent[0].report.ended, 'empty');
+    assert.equal(sent[0].report.firstAfterMs, null);
+    assert.ok(waits >= 60, 'thirty seconds at least: the list fills a few seconds after the account shows');
+  });
+
+  it('waits for the conversations of a list that is there but still empty, and does not take it for the end', async () => {
+    // Seen on the real page: the list is there as soon as the account is, and its conversations come a few seconds later.
+    const { sent } = await run(`${SIGNED_IN}${list('')}`, '/app', {
+      onWait: (n, document) => {
+        if (n === 8) document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('c1a2b3'));
+      },
+    });
+
+    assert.deepEqual(
+      sent[0].items.map((item) => item.id),
+      ['c1a2b3'],
+    );
+    assert.equal(sent[0].complete, true);
+    assert.ok(sent[0].report.firstAfterMs > 0);
+  });
+
+  it('scrolls the list that holds the conversations, not the other one of the page', async () => {
+    // The real page: the list sits inside the element that scrolls it, and the conversation that is shown has a scroller of its own.
+    const page = `${SIGNED_IN}<infinite-scroller id="chat"></infinite-scroller><infinite-scroller id="side"><conversations-list>${link('c1a2b3')}</conversations-list></infinite-scroller>`;
+    const scrolled = [];
+    await run(page, '/app', {
+      // jsdom has no layout, so a scroll is not kept: what is scrolled is recorded instead.
+      beforeStart: (document) => {
+        for (const element of document.querySelectorAll('infinite-scroller'))
+          Object.defineProperty(element, 'scrollTop', { set: () => scrolled.push(element.id), get: () => 0 });
+      },
+    });
+
+    assert.ok(scrolled.length > 0 && scrolled.every((id) => id === 'side'));
   });
 
   it('does not take for a conversation a link whose id is longer than the one that Geminarr takes', async () => {
@@ -199,34 +244,39 @@ describe('the list page', () => {
     });
 
     assert.equal(sent[0].items.length, 3);
-    assert.equal(sent[0].complete, true, 'a scroll that brought nothing more is the end of the list');
+    assert.equal(sent[0].complete, true, 'scrolls that brought nothing more are the end of the list');
   });
 
-  it('says that a list is not complete when the scrolls ran out before its end', async () => {
-    // Every scroll brings one more conversation: the list never ends within the scrolls that are allowed.
+  it('does not take one scroll that brought nothing for the end of the list', async () => {
+    // The page is slow once: the scroll after it brings more.
+    const { sent } = await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app', {
+      onWait: (n, document) => {
+        if (n === 3) document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link('later'));
+      },
+    });
+
+    assert.equal(sent[0].items.length, 2);
+  });
+
+  it('says that a list is not complete when the time ran out before its end, and sends what it read', async () => {
+    // Every scroll brings one more conversation: the list never ends within the time of a reading.
     const { sent } = await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app', {
       onWait: (n, document) =>
         document.querySelector('infinite-scroller').insertAdjacentHTML('beforeend', link(`more${n}`)),
     });
 
     assert.equal(sent[0].complete, false);
+    assert.equal(sent[0].report.ended, 'time');
+    assert.ok(sent[0].items.length > 500, 'what was read is sent, however long');
   });
 
-  it('takes a list of exactly what Geminarr takes whole, and says that it is complete', async () => {
-    const exact = Array.from({ length: 500 }, (_, i) => link(`c${i}`)).join('');
-    const { sent } = await run(SIGNED_IN + list(exact), '/app');
-
-    assert.equal(sent[0].items.length, 500);
-    assert.equal(sent[0].complete, true);
-  });
-
-  it('cuts a list at what Geminarr takes, the most recent first, and says that it is not complete', async () => {
-    const many = Array.from({ length: 501 }, (_, i) => link(`c${i}`)).join('');
+  it('sends a long list whole, the most recent first, and says that it is complete', async () => {
+    const many = Array.from({ length: 3000 }, (_, i) => link(`c${i}`)).join('');
     const { sent } = await run(SIGNED_IN + list(many), '/app');
 
-    assert.equal(sent[0].items.length, 500);
+    assert.equal(sent[0].items.length, 3000);
     assert.equal(sent[0].items[0].id, 'c0');
-    assert.equal(sent[0].complete, false);
+    assert.equal(sent[0].complete, true);
   });
 
   it('does not make an error of a message that finds nobody to read it', async () => {
