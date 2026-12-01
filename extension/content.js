@@ -87,14 +87,14 @@ function scrollerOfTheList() {
 
 /**
  * Opens the side panel when it is closed, and says how it was found: `open`, `opened` (this extension opened it, and closes it again once the list is read: the choice of the person is kept), `closed` (closed, and
- * no button to open it) or `missing` (no panel at all): the last two are a page that is not what this knows. The panel and its button are drawn a little after the account: they are asked for as long as it was. Its
- * buttons are looked for inside the panel only.
+ * no button to open it) or `missing` (no panel at all): the last two are a page that is not what this knows. The panel and its button are drawn a little after the account: they are asked for as long as it was. The
+ * buttons are not inside the panel on the real page (the one that opens it is in the header): they are looked for by attributes that only they carry.
  */
 async function openSidePanel() {
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
     const panel = document.querySelector(SELECTORS.sidePanel);
     if (panel && !panel.classList.contains('collapsed')) return 'open';
-    const button = panel?.querySelector(SELECTORS.openSidePanel);
+    const button = panel ? document.querySelector(SELECTORS.openSidePanel) : null;
     if (button) {
       button.click();
       return 'opened';
@@ -105,7 +105,7 @@ async function openSidePanel() {
 }
 
 function closeSidePanel() {
-  document.querySelector(SELECTORS.sidePanel)?.querySelector(SELECTORS.closeSidePanel)?.click();
+  document.querySelector(SELECTORS.closeSidePanel)?.click();
 }
 
 /** The list that scrolls, or nothing: it shows a little after the account does (seen on the real page), so it is asked for as long as the account was. */
