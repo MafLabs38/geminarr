@@ -433,5 +433,19 @@ public sealed class ExtensionApiFixture
 
         factory.Logged.Should().Contain(line => line.Contains("shows no turn (page moved: True; 2 turn elements, 0 with a text; account shown: True)", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task should_take_a_conversation_that_shows_no_turn_without_facts_and_with_facts_that_say_nothing()
+    {
+        using var factory = new ExtensionFactory();
+        var client = factory.CreateClient();
+        (await client.SendAsync(Push(new { kind = "list", items = new[] { new { id = "c1a2b3", title = "One" }, new { id = "d2b3c4", title = "Two" } } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await client.SendAsync(Push(new { kind = "broken", step = "turns", id = "c1a2b3" }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.SendAsync(Push(new { kind = "broken", step = "turns", id = "d2b3c4", facts = new { } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        factory.Logged.Should().Contain(line => line.Contains("not what the extension knows (step: turns)", StringComparison.Ordinal), "without facts, the plain line");
+        factory.Logged.Should().Contain(line => line.Contains("shows no turn", StringComparison.Ordinal), "with empty facts, a line that does not break on nulls");
+    }
 }
 

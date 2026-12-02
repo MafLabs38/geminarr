@@ -31,7 +31,8 @@ const MAX_TABS_PER_ANSWER = 25;
 // and gives up if none does within the life of a page.
 const MAX_OPEN_PAGES = 3;
 const SLOT_POLL_MS = 1000;
-const SLOT_WAIT_MS = 16 * 60 * 1000;
+// An answer is opened within this long, all of it: Geminarr forgets what it asked for after an hour (`ExtensionInbox.HeldFor`), and refuses a conversation it no longer expects. What is left is asked for again at the next round.
+const ANSWER_OPEN_MS = 45 * 60 * 1000;
 // The pages of one answer are opened one after the other, a pause of 1 to 4 seconds between two (SPEC §6.4): a person does not open twenty conversations at the same instant.
 // The size of a window that the extension opens: a screen that shows a few turns of a conversation, or the list at the side (the page brings in what is shown, and nothing of a page that is not).
 const WORK_WINDOW = { width: 1000, height: 800 };
@@ -132,9 +133,8 @@ async function hasWorkTab() {
   return (await countWorkTabs()) > 0;
 }
 
-/** Waits until fewer than MAX_OPEN_PAGES pages of this extension are open: false when none closed within the life of a page. */
-async function waitForAFreeSlot() {
-  const until = Date.now() + SLOT_WAIT_MS;
+/** Waits until fewer than MAX_OPEN_PAGES pages of this extension are open: false when the time of the answer ran out first. */
+async function waitForAFreeSlot(until) {
   while ((await countWorkTabs()) >= MAX_OPEN_PAGES) {
     if (Date.now() > until) return false;
     await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
@@ -142,10 +142,17 @@ async function waitForAFreeSlot() {
   return true;
 }
 
+/** Whether the account was signed out since a moment: nothing more of an answer is opened for a session that was ended. */
+async function signedOutSince(moment) {
+  const { [SIGN_OUT_KEY]: signedOutAt } = await chrome.storage.session.get(SIGN_OUT_KEY);
+  return typeof signedOutAt === 'number' && signedOutAt >= moment;
+}
+
 /** A round: one page of the list. What it finds, and what Geminarr asks for, is done by the messages below. */
 async function openTheList() {
   try {
     // A round that finds the last one still reading (a slow page) waits: the sweep closes what hangs.
+    // While the pages of an answer are being opened, no new list: a round asked for meanwhile is dropped (one is asked again when the last page is done).
     if (!updateWaiting && !openingPages && (await settings()) && !(await hasWorkTab())) await openWindow('/app');
   } catch {
     // The browser could not open the page: the next round asks again. A failed round never stops the request that waits for the orders of Geminarr.
@@ -295,15 +302,19 @@ async function addWindowState(message, sender) {
   }
 }
 
-/** Opens the conversations of an answer a few at a time (see MAX_OPEN_PAGES), after the page of the list is closed. What is left when no page closes in time is asked for again at the next round. */
+/**
+ * Opens the conversations of an answer a few at a time (see MAX_OPEN_PAGES), after the page of the list is closed. It stops when the time of the answer is over or the account was signed out; what is left is asked for again
+ * at the next round.
+ */
 async function openThePagesOf(ids, anchored, sender) {
   if (ids.length === 0) return;
+  const began = Date.now();
   openingPages = true;
   try {
     if (sender.tab && (await isWorkTab(sender.tab.id))) await closeTab(sender.tab.id);
     for (const [index, id] of ids.entries()) {
       if (index > 0) await pauseBetweenOpens();
-      if (!(await waitForAFreeSlot())) return;
+      if (!(await waitForAFreeSlot(began + ANSWER_OPEN_MS)) || (await signedOutSince(began))) return;
       await openConversation(id, anchored.has(id));
     }
   } finally {

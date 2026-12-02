@@ -21,10 +21,14 @@ async function load({
   alarms = {},
   openTabs = [],
   failToOpen = false,
+  holdTimers = false,
+  answerOpenMs = null,
 } = {}) {
   const session = new Map();
   const calls = {
     delays: [],
+    held: [],
+    order: [],
     fetch: [],
     reloads: 0,
     created: [],
@@ -60,7 +64,10 @@ async function load({
         calls.created.push(options);
         return { id: nextTab++ };
       },
-      remove: async (id) => calls.removed.push(id),
+      remove: async (id) => {
+        calls.order.push(`remove ${id}`);
+        calls.removed.push(id);
+      },
       query: async (filter) => {
         calls.queried.push(filter);
         return openTabs;
@@ -71,6 +78,7 @@ async function load({
       create: async (options) => {
         if (failToOpen) throw new Error('refused');
         calls.created.push(options);
+        calls.order.push(`create ${options.url.slice(ORIGIN.length)}`);
         return { tabs: [{ id: nextTab++ }] };
       },
       get: async (id) => {
@@ -112,7 +120,9 @@ async function load({
     JSON,
     setTimeout: (fn, ms) => {
       calls.delays.push(ms);
-      setImmediate(fn);
+      // A test that holds the timers decides when the pauses end.
+      if (holdTimers) calls.held.push(fn);
+      else setImmediate(fn);
     },
     AbortSignal,
     crypto,
@@ -122,9 +132,13 @@ async function load({
     Object,
     String,
   });
+  const source =
+    answerOpenMs === null
+      ? SOURCE
+      : SOURCE.replace('const ANSWER_OPEN_MS = 45 * 60 * 1000;', `const ANSWER_OPEN_MS = ${answerOpenMs};`);
   // S1523 (code-eval), by design: this runs the extension's own file, read from this repository, in a context that holds nothing but stand-ins.
   // eslint-disable-next-line sonarjs/code-eval -- the extension's own source, in a vm context with stand-ins
-  vm.runInContext(SOURCE, context); // NOSONAR
+  vm.runInContext(source, context); // NOSONAR
   await flush();
   return { calls, listeners, session };
 }
@@ -267,9 +281,10 @@ describe('what the extension opens and closes', () => {
     assert.equal(calls.created.length, 5);
   });
 
-  it('opens no new list while the pages of an answer are being opened', async () => {
+  it('opens no new list in the gap between two pages of an answer, when none is open for a moment', async () => {
     const { calls, listeners } = await load({
-      answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2', 'c3', 'd4'] }) }),
+      holdTimers: true,
+      answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2'] }) }),
     });
     listeners.startup();
     await flush();
@@ -277,12 +292,77 @@ describe('what the extension opens and closes', () => {
 
     listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
     for (let turn = 0; turn < 10; turn++) await flush();
-    const before = calls.created.length;
+    assert.equal(calls.created.length, 1, 'the first page is open, the pause before the second is held');
+    // The page of the first conversation is done: no page is open, and the second is waiting for its pause to end.
+    listeners.message({ kind: 'done' }, { tab: { id: 101 } });
+    for (let turn = 0; turn < 5; turn++) await flush();
+    calls.created.length = 0;
+
     listeners.startup();
     for (let turn = 0; turn < 5; turn++) await flush();
 
-    assert.equal(calls.created.length, before, 'a round while the fourth page waits would open a list');
-    await finishThePages(calls, listeners);
+    assert.equal(calls.created.length, 0, 'a list now would be opened over the answer that is still being opened');
+  });
+
+  it('closes the page of the list before it opens the first conversation', async () => {
+    const { calls, listeners } = await load({ answer: () => ({ ok: true, json: async () => ({ open: ['a1'] }) }) });
+    listeners.startup();
+    await flush();
+    calls.order.length = 0;
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    for (let turn = 0; turn < 10; turn++) await flush();
+
+    assert.deepEqual(calls.order, ['remove 100', 'create /app/a1']);
+  });
+
+  it('gives up the rest of an answer when no page closes within the time of the answer, and opens a list again afterwards', async () => {
+    const { calls, listeners } = await load({
+      answerOpenMs: 0,
+      answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2', 'c3', 'd4'] }) }),
+    });
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    for (let turn = 0; turn < 20; turn++) await flush();
+    assert.equal(calls.created.length, 3, 'three pages, the fourth gave up');
+
+    for (const tab of [101, 102, 103]) listeners.message({ kind: 'done' }, { tab: { id: tab } });
+    for (let turn = 0; turn < 5; turn++) await flush();
+    calls.created.length = 0;
+    listeners.startup();
+    for (let turn = 0; turn < 5; turn++) await flush();
+
+    assert.deepEqual(
+      calls.created.map((window) => window.url),
+      [`${ORIGIN}/app`],
+      'the guard is lifted: a list opens at the next round',
+    );
+  });
+
+  it('opens nothing more of an answer once the account was signed out', async () => {
+    const { calls, listeners, session } = await load({
+      holdTimers: true,
+      answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2'] }) }),
+    });
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+    calls.held.length = 0;
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    for (let turn = 0; turn < 10; turn++) await flush();
+    assert.equal(calls.created.length, 1, 'the first page is open, the pause before the second is held');
+
+    // The operator disconnects during that pause: the cookies are deleted, and what the pages would read is refused anyway.
+    session.set('signOutAt', Date.now() + 1000);
+    listeners.message({ kind: 'done' }, { tab: { id: 101 } });
+    for (const release of calls.held.splice(0)) release();
+    for (let turn = 0; turn < 10; turn++) await flush();
+
+    assert.equal(calls.created.length, 1, 'the second page is not opened for a session that was ended');
   });
 
   it('opens the pages of one answer one after the other, with a pause of one to four seconds between two', async () => {
