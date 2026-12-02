@@ -289,6 +289,20 @@ async function handOver(id) {
   return whole ? send({ kind: 'conversation', id, title, turns: whole.turns }) : send({ kind: 'unfinished', id });
 }
 
+/**
+ * What a page that shows no turn looks like, without a word of what it says: whether it is still the page of the conversation (a deleted or unreachable one is sent elsewhere), how many turn elements it holds, how many of them
+ * hold a text, and whether it shows the account. Counts and booleans, so that Geminarr can log why a conversation could not be read.
+ */
+function pageFacts(id) {
+  const here = ID_IN_LINK.exec(location.pathname);
+  return {
+    moved: here?.[1] !== id,
+    elements: document.querySelectorAll(SELECTORS.turn).length,
+    turns: readTurns().length,
+    signedIn: Boolean(document.querySelector(SELECTORS.signedIn)),
+  };
+}
+
 // A conversation is read when what it shows has stopped changing: the page fills in as it loads (a partial answer is never handed over).
 async function readConversation(id) {
   let last = '';
@@ -302,7 +316,7 @@ async function readConversation(id) {
     if (stable >= STABLE_ROUNDS) return handOver(id);
   }
   // One that shows nothing is a conversation with nothing to read (or, if several do, a page that changed: Geminarr counts); one that never stops changing is read at the next round, and its page is closed now.
-  return send(last === '[]' ? { kind: 'broken', step: 'turns', id } : { kind: 'giveup' });
+  return send(last === '[]' ? { kind: 'broken', step: 'turns', id, facts: pageFacts(id) } : { kind: 'giveup' });
 }
 
 /**

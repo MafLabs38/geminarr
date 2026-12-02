@@ -213,6 +213,20 @@ describe('what the extension opens and closes', () => {
     ]);
   });
 
+  /** Lets the pages that were opened say that they are done, one after the other, as many times as it takes: what an answer asks for is opened as pages close. */
+  async function finishThePages(calls, listeners, rounds = 60) {
+    const done = new Set();
+    for (let turn = 0; turn < rounds; turn++) {
+      await flush();
+      for (let tab = 101; tab < 101 + calls.created.length; tab++) {
+        if (!done.has(tab)) {
+          done.add(tab);
+          listeners.message({ kind: 'done' }, { tab: { id: tab } });
+        }
+      }
+    }
+  }
+
   it('opens at most twenty-five conversations for one answer, whatever the answer says', async () => {
     const many = Array.from({ length: 30 }, (_, i) => `c${i}`);
     const { calls, listeners } = await load({ answer: () => ({ ok: true, json: async () => ({ open: many }) }) });
@@ -221,10 +235,54 @@ describe('what the extension opens and closes', () => {
     calls.created.length = 0;
 
     listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
-    // A pause lies between two pages (it takes no time here, but it is a turn of the loop).
-    for (let turn = 0; turn < 20; turn++) await flush();
+    await finishThePages(calls, listeners);
 
     assert.equal(calls.created.length, 25);
+  });
+
+  it('never has more than three pages open at once: the others of the answer wait for one to close', async () => {
+    const five = ['a1', 'b2', 'c3', 'd4', 'e5'];
+    const { calls, listeners, session } = await load({
+      answer: () => ({ ok: true, json: async () => ({ open: five }) }),
+    });
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    for (let turn = 0; turn < 10; turn++) await flush();
+    assert.deepEqual(
+      calls.created.map((window) => window.url.slice(-2)),
+      ['a1', 'b2', 'c3'],
+      'three pages, the page of the list closed first',
+    );
+    assert.equal([...session.keys()].filter((key) => key.startsWith('workTab:')).length, 3);
+
+    listeners.message({ kind: 'done' }, { tab: { id: 101 } });
+    for (let turn = 0; turn < 10; turn++) await flush();
+    assert.equal(calls.created.length, 4, 'a page closed: the fourth opens');
+    assert.equal([...session.keys()].filter((key) => key.startsWith('workTab:')).length, 3);
+
+    await finishThePages(calls, listeners);
+    assert.equal(calls.created.length, 5);
+  });
+
+  it('opens no new list while the pages of an answer are being opened', async () => {
+    const { calls, listeners } = await load({
+      answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2', 'c3', 'd4'] }) }),
+    });
+    listeners.startup();
+    await flush();
+    calls.created.length = 0;
+
+    listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
+    for (let turn = 0; turn < 10; turn++) await flush();
+    const before = calls.created.length;
+    listeners.startup();
+    for (let turn = 0; turn < 5; turn++) await flush();
+
+    assert.equal(calls.created.length, before, 'a round while the fourth page waits would open a list');
+    await finishThePages(calls, listeners);
   });
 
   it('opens the pages of one answer one after the other, with a pause of one to four seconds between two', async () => {

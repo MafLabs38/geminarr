@@ -609,7 +609,25 @@ describe('the page of a conversation', () => {
   it('says which conversation shows no turn at all, and leaves it to Geminarr to tell a page that changed from a conversation with nothing to read', async () => {
     const { sent } = await run('<p>Nothing like a conversation</p>', '/app/c1a2b3');
 
-    assert.deepEqual(sent, [{ kind: 'broken', step: 'turns', id: 'c1a2b3' }]);
+    assert.deepEqual(sent, [
+      {
+        kind: 'broken',
+        step: 'turns',
+        id: 'c1a2b3',
+        facts: { moved: false, elements: 0, turns: 0, signedIn: false },
+      },
+    ]);
+  });
+
+  it('describes a page that shows no turn without a word of it: moved away, the turn elements it holds and the account it shows', async () => {
+    // A conversation that was removed is sent to another address; the page shows the account but holds no turn element.
+    const { sent } = await run(`${SIGNED_IN}<user-query></user-query>`, '/app/c1a2b3', {
+      onWait: (n, document) => {
+        if (n === 2) document.defaultView.history.pushState({}, '', '/app');
+      },
+    });
+
+    assert.deepEqual(sent[0].facts, { moved: true, elements: 1, turns: 0, signedIn: true });
   });
 
   it('hands over nothing of a conversation that never stops changing, and gives up so that its page is closed', async () => {

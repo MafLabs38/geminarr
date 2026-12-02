@@ -421,4 +421,17 @@ public sealed class ExtensionApiFixture
         lines[1].Should().Contain("ended: unknown").And.Contain("page unknown, panel unknown, window unknown");
         factory.Logged.Should().NotContain(line => line.Contains("private", StringComparison.Ordinal) || line.Contains("c1a2b3", StringComparison.Ordinal) || line.Contains("FORGED", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task should_log_what_a_page_that_showed_no_turn_looked_like_in_counts_and_never_in_words()
+    {
+        using var factory = new ExtensionFactory();
+        var client = factory.CreateClient();
+        (await client.SendAsync(Push(new { kind = "list", items = new[] { new { id = "c1a2b3", title = "One" } } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await client.SendAsync(Push(new { kind = "broken", step = "turns", id = "c1a2b3", facts = new { moved = true, elements = 2, turns = 0, signedIn = true } }), CancellationToken)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        factory.Logged.Should().Contain(line => line.Contains("shows no turn (page moved: True; 2 turn elements, 0 with a text; account shown: True)", StringComparison.Ordinal));
+    }
 }
+
