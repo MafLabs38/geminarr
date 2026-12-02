@@ -269,7 +269,7 @@ describe('the list page', () => {
         Object.defineProperty(scroller, 'scrollTop', {
           get: () => 0,
           set: () => {
-            // Nothing comes for six scrolls, then a batch, as seen on the real page (a list of 663 came as 403, 463, 543 and 643 when it stopped too early).
+            // Nothing comes for a long while (the seventh assignment of the scroll, nudges included, which is after four quiet looks), then a batch, as seen on the real page (a list of 663 came as 403, 463, 543 and 643 when it stopped too early).
             if (++scrolls === 7) scroller.insertAdjacentHTML('beforeend', link('late1') + link('late2'));
           },
         });
@@ -302,6 +302,11 @@ describe('the list page', () => {
       'the list was scrolled up a little at some look',
     );
     assert.equal(tops.at(-1), 1000, 'and ended at the bottom');
+    assert.deepEqual(
+      tops.slice(0, 5),
+      [1000, 1000, 600, 1000, 600],
+      'the first looks went to the bottom, the nudge began after two quiet ones',
+    );
   });
 
   it('opens the side panel when it is closed, reads the list, and closes it again', async () => {

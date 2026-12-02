@@ -23,9 +23,9 @@ const SCROLL_MS = 1500;
 // The list of conversations fills in a few seconds after the account shows (two to five, seen on the real page): until a first conversation shows, the list is waited for this long, and only then is an empty list believed.
 const LIST_FIRST_MS = 30 * 1000;
 // The end of the list is when this many scrolls in a row brought nothing: a page that brings its older conversations in batches of twenty can take several seconds for one (a list of 663 came as 403, 463, 543 or 643 when
-// three looks, 4.5 s, were enough to call it the end), so the end is believed after about fifteen quiet seconds.
+// three looks, 4.5 s, were enough to call it the end), so the end is believed after about seventeen quiet seconds (ten looks, the pauses of the nudge included).
 const LIST_STEADY_LOOKS = 10;
-// From this many quiet looks on, the list is nudged at each look: scrolled up by this much, and down again after a short pause. A page that brings a batch in when the end of its list shows does it again only when the end
+// After this many quiet looks, the list is nudged at each look: scrolled up by this much, and down again after a short pause. A page that brings a batch in when the end of its list shows does it again only when the end
 // shows again, and scrolling to a bottom that is already the bottom shows nothing again.
 const LIST_NUDGE_FROM = 2;
 const LIST_NUDGE_PX = 400;
