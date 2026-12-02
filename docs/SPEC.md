@@ -288,7 +288,7 @@ The first visit has a whole history to read. **Backfill is a mode of the same pa
 
 ### 6.4 Politeness and failure
 
-- **One browser, one list at a time**, the conversations of an answer opened one after the other, at most three pages open at once (what the browser holds, ADR 0031), and within 45 minutes (what Geminarr remembers having asked) with a random pause of 1–4 s between two; a pass never lasts more than `PassTimeoutMinutes` (default 5).
+- **One browser, one list at a time**, the conversations of an answer opened one after the other, at most three pages open at once (what the browser holds, ADR 0031), and within 40 minutes (what Geminarr remembers having asked) with a random pause of 1–4 s between two; a pass never lasts more than `PassTimeoutMinutes` (default 5).
 - **Every wait is bounded and has a reason** (no fixed sleeps): wait for the list to appear, for the turns to render, for the scroll to stop loading.
 - **Backoff**: a pass that fails (page changed, rate limit, network) doubles the interval up to `MaxBackoffMinutes` (default 360); a success resets it.
 - **Failure classes**, each a named state with a reason code (§7.2, §10.3): session invalid → `needs-login`; the page does not look like what the reader knows (a selector or a call failed on the first conversation of the pass) → `reader-broken`; a block or captcha → `rate-limited` and the reader stops for `RateLimitPauseHours` (default 6); the product or the network is down → `unreachable`.

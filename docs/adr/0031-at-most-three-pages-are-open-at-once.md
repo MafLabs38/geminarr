@@ -14,7 +14,7 @@ Also, 122 of the 583 conversations were never read: the page showed no turn (`st
 
 ## Decision
 
-1. **At most three pages of the assistant are open at once** (`MAX_OPEN_PAGES`), whatever an answer asks. The conversations of an answer are opened as pages close; one that waits more than a page may live (16 minutes) is asked for again at the next round. The page of the list is closed before the first conversation opens, and no new list is opened while the pages of an answer are being opened.
+1. **At most three pages of the assistant are open at once** (`MAX_OPEN_PAGES`), whatever an answer asks. The conversations of an answer are opened as pages close, and the whole answer within 40 minutes (Geminarr forgets what it asked for after an hour, and a page lives 15 minutes): what is left is asked for again at the next round. Nothing more of an answer is opened once the account was signed out. The page of the list is closed before the first conversation opens, and no new list is opened while the pages of an answer are being opened.
 2. **An answer may still name up to 25 conversations** (ADR 0029), since the extension takes them as slots free up. The history pace (`BACKFILLPERPASS`, `HISTORYROUNDMINUTES`) is a courtesy to the assistant, no longer a protection of the browser's memory.
 3. **A conversation that shows no turn says what its page looked like**, in counts and booleans, never in words: whether the page was still the conversation's (a deleted one is sent elsewhere), how many turn elements it held, how many had a text, and whether it showed the account. Geminarr logs one line.
 

@@ -135,7 +135,7 @@ async function load({
   const source =
     answerOpenMs === null
       ? SOURCE
-      : SOURCE.replace('const ANSWER_OPEN_MS = 45 * 60 * 1000;', `const ANSWER_OPEN_MS = ${answerOpenMs};`);
+      : SOURCE.replace('const ANSWER_OPEN_MS = 40 * 60 * 1000;', `const ANSWER_OPEN_MS = ${answerOpenMs};`);
   // S1523 (code-eval), by design: this runs the extension's own file, read from this repository, in a context that holds nothing but stand-ins.
   // eslint-disable-next-line sonarjs/code-eval -- the extension's own source, in a vm context with stand-ins
   vm.runInContext(source, context); // NOSONAR
@@ -318,7 +318,8 @@ describe('what the extension opens and closes', () => {
 
   it('gives up the rest of an answer when no page closes within the time of the answer, and opens a list again afterwards', async () => {
     const { calls, listeners } = await load({
-      answerOpenMs: 0,
+      // Long enough to open three pages, short enough to be over while the fourth waits (the poll timers fire at once here).
+      answerOpenMs: 200,
       answer: () => ({ ok: true, json: async () => ({ open: ['a1', 'b2', 'c3', 'd4'] }) }),
     });
     listeners.startup();
@@ -326,7 +327,9 @@ describe('what the extension opens and closes', () => {
     calls.created.length = 0;
 
     listeners.message({ kind: 'list', items: [] }, { tab: { id: 100 } });
-    for (let turn = 0; turn < 20; turn++) await flush();
+    // Real time: the answer's 200 ms must be over for the fourth page to give up.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    for (let turn = 0; turn < 10; turn++) await flush();
     assert.equal(calls.created.length, 3, 'three pages, the fourth gave up');
 
     for (const tab of [101, 102, 103]) listeners.message({ kind: 'done' }, { tab: { id: tab } });
@@ -357,6 +360,7 @@ describe('what the extension opens and closes', () => {
     assert.equal(calls.created.length, 1, 'the first page is open, the pause before the second is held');
 
     // The operator disconnects during that pause: the cookies are deleted, and what the pages would read is refused anyway.
+    // A stamp deliberately ahead of the clock: it must count as "after the answer began" however fast the test runs.
     session.set('signOutAt', Date.now() + 1000);
     listeners.message({ kind: 'done' }, { tab: { id: 101 } });
     for (const release of calls.held.splice(0)) release();
