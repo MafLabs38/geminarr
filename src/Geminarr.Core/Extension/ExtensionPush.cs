@@ -1,9 +1,12 @@
 namespace Geminarr.Core.Extension;
 
 /// <summary>What the extension says, in one shape with a kind: <c>state</c> (nobody is signed in), <c>hello</c> (it is there: it is answered with what is asked of it), <c>list</c> (the conversations of the page, most recent first), <c>conversation</c> (the turns of one) or <c>broken</c> (the page is not what it knows, at a <c>step</c>).</summary>
-public sealed record ExtensionPushRequest(string? Kind, bool? SignedIn, string? Id, string? Title, IReadOnlyList<PushedItem?>? Items, IReadOnlyList<PushedTurn?>? Turns, string? Version, string? Step = null, IReadOnlyList<string?>? Labels = null, bool? Complete = null, ListReport? Report = null);
+public sealed record ExtensionPushRequest(string? Kind, bool? SignedIn, string? Id, string? Title, IReadOnlyList<PushedItem?>? Items, IReadOnlyList<PushedTurn?>? Turns, string? Version, string? Step = null, IReadOnlyList<string?>? Labels = null, bool? Complete = null, ListReport? Report = null, PageFacts? Facts = null);
 
 public sealed record PushedItem(string? Id, string? Title);
+
+/// <summary>What a page that showed no turn looked like, as counts and booleans (never a word of what it said): whether it was still the page of the conversation, how many turn elements it held, how many had a text, and whether it showed the account.</summary>
+public sealed record PageFacts(bool? Moved, int? Elements, int? Turns, bool? SignedIn);
 
 /// <summary>
 /// How the extension read a list, without a word of what the page shows (it is logged): how long the first conversation took to show, how many scrolls, why the reading stopped (<c>end</c>, <c>time</c>, <c>empty</c>),

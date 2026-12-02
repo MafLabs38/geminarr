@@ -27,6 +27,13 @@ const TAB_LIFETIME_MS = 15 * 60 * 1000;
 // (The recent ones that changed, and the few older ones that the backfill brings, SPEC §6.3.)
 // (The same number as `ExtensionService.MaxOpenPerAnswer`: Geminarr asks for no more.)
 const MAX_TABS_PER_ANSWER = 25;
+// At most this many pages of the assistant are open at once, whatever the answer asks: each holds a long conversation, and 25 at once killed a browser that had 2 GiB (ADR 0031). The rest of an answer waits for a page to close,
+// and gives up when the time of the answer (ANSWER_OPEN_MS) is over.
+const MAX_OPEN_PAGES = 3;
+const SLOT_POLL_MS = 1000;
+// An answer is opened within this long, all of it: Geminarr forgets what it asked for after an hour (`ExtensionInbox.HeldFor`), and refuses a conversation it no longer expects. A page lives 15 minutes (TAB_LIFETIME_MS), so the
+// last page of an answer is still read within the hour. What is left is asked for again at the next round.
+const ANSWER_OPEN_MS = 40 * 60 * 1000;
 // The pages of one answer are opened one after the other, a pause of 1 to 4 seconds between two (SPEC §6.4): a person does not open twenty conversations at the same instant.
 // The size of a window that the extension opens: a screen that shows a few turns of a conversation, or the list at the side (the page brings in what is shown, and nothing of a page that is not).
 const WORK_WINDOW = { width: 1000, height: 800 };
@@ -113,19 +120,42 @@ async function closeTab(tabId) {
 
 // A new version of this extension is downloaded and waits for the pages of this one to be done (see onUpdateAvailable).
 let updateWaiting = false;
+// The pages of an answer are being opened, a few at a time: no new list meanwhile (the list's own page is closed before the first of them opens).
+let openingPages = false;
 async function reloadWhenIdle() {
   if (updateWaiting && !(await hasWorkTab())) chrome.runtime.reload();
 }
 
+async function countWorkTabs() {
+  return Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith(WORK_TAB_PREFIX)).length;
+}
+
 async function hasWorkTab() {
-  return Object.keys(await chrome.storage.session.get(null)).some((key) => key.startsWith(WORK_TAB_PREFIX));
+  return (await countWorkTabs()) > 0;
+}
+
+/** Waits until fewer than MAX_OPEN_PAGES pages of this extension are open: false when the time of the answer ran out first. */
+async function waitForAFreeSlot(until) {
+  // The time of the answer counts whether a slot is free or not: a run of fast pages must not go past it either.
+  while (Date.now() <= until) {
+    if ((await countWorkTabs()) < MAX_OPEN_PAGES) return true;
+    await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+  }
+  return false;
+}
+
+/** Whether the account was signed out since a moment: nothing more of an answer is opened for a session that was ended. */
+async function signedOutSince(moment) {
+  const { [SIGN_OUT_KEY]: signedOutAt } = await chrome.storage.session.get(SIGN_OUT_KEY);
+  return typeof signedOutAt === 'number' && signedOutAt >= moment;
 }
 
 /** A round: one page of the list. What it finds, and what Geminarr asks for, is done by the messages below. */
 async function openTheList() {
   try {
     // A round that finds the last one still reading (a slow page) waits: the sweep closes what hangs.
-    if (!updateWaiting && (await settings()) && !(await hasWorkTab())) await openWindow('/app');
+    // While the pages of an answer are being opened, no new list: a round asked for meanwhile is dropped (one is asked again when the last page is done).
+    if (!updateWaiting && !openingPages && (await settings()) && !(await hasWorkTab())) await openWindow('/app');
   } catch {
     // The browser could not open the page: the next round asks again. A failed round never stops the request that waits for the orders of Geminarr.
   }
@@ -274,6 +304,26 @@ async function addWindowState(message, sender) {
   }
 }
 
+/**
+ * Opens the conversations of an answer a few at a time (see MAX_OPEN_PAGES), after the page of the list is closed. It stops when the time of the answer is over or the account was signed out; what is left is asked for again
+ * at the next round.
+ */
+async function openThePagesOf(ids, anchored, sender) {
+  if (ids.length === 0) return;
+  const began = Date.now();
+  openingPages = true;
+  try {
+    if (sender.tab && (await isWorkTab(sender.tab.id))) await closeTab(sender.tab.id);
+    for (const [index, id] of ids.entries()) {
+      if (index > 0) await pauseBetweenOpens();
+      if (!(await waitForAFreeSlot(began + ANSWER_OPEN_MS)) || (await signedOutSince(began))) return;
+      await openConversation(id, anchored.has(id));
+    }
+  } finally {
+    openingPages = false;
+  }
+}
+
 async function onMessage(message, sender) {
   try {
     // A page that gives up has nothing to hand over: it is closed, and Geminarr is told nothing. Neither has a page that was read before the account was signed out.
@@ -288,10 +338,7 @@ async function onMessage(message, sender) {
         .slice(0, MAX_TABS_PER_ANSWER);
       // The ones whose end is enough, because Geminarr holds the rest.
       const anchored = new Set(Array.isArray(answer?.anchored) ? answer.anchored : []);
-      for (const [index, id] of ids.entries()) {
-        if (index > 0) await pauseBetweenOpens();
-        await openConversation(id, anchored.has(id));
-      }
+      await openThePagesOf(ids, anchored, sender);
     }
     // A word of the page may be answered by a request too (a person is signing in, the operator disconnected): it is done after the page has been dealt with.
     await actOn(answer);
