@@ -125,7 +125,8 @@ describe('the list page', () => {
     assert.deepEqual(sent[0].report, {
       panel: 'missing',
       firstAfterMs: 0,
-      scrolls: 3,
+      // Ten quiet looks are the end of the list.
+      scrolls: 10,
       ended: 'end',
       visibility: 'prerender',
       width: null,
@@ -258,6 +259,49 @@ describe('the list page', () => {
 
     assert.equal(sent[0].items.length, 3);
     assert.equal(sent[0].complete, true, 'scrolls that brought nothing more are the end of the list');
+  });
+
+  it('does not take a batch that is slow to come for the end of the list: the page brings the older conversations in batches, and one can take longer than a few looks', async () => {
+    let scrolls = 0;
+    const { sent } = await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app', {
+      beforeStart: (document) => {
+        const scroller = document.querySelector('infinite-scroller');
+        Object.defineProperty(scroller, 'scrollTop', {
+          get: () => 0,
+          set: () => {
+            // Nothing comes for six scrolls, then a batch, as seen on the real page (a list of 663 came as 403, 463, 543 and 643 when it stopped too early).
+            if (++scrolls === 7) scroller.insertAdjacentHTML('beforeend', link('late1') + link('late2'));
+          },
+        });
+      },
+    });
+
+    assert.equal(sent[0].items.length, 3, 'the batch that came after six quiet scrolls is in the list');
+    assert.equal(sent[0].complete, true);
+  });
+
+  it('nudges the list that stops answering, by scrolling it up a little and down again, since a page that brings its batches in when the end shows only does it when the end shows again', async () => {
+    const tops = [];
+    await run(`${SIGNED_IN}${list(link('c1a2b3'))}`, '/app', {
+      beforeStart: (document) => {
+        const scroller = document.querySelector('infinite-scroller');
+        Object.defineProperty(scroller, 'scrollHeight', { get: () => 1000 });
+        let top = 0;
+        Object.defineProperty(scroller, 'scrollTop', {
+          get: () => top,
+          set: (value) => {
+            top = value;
+            tops.push(value);
+          },
+        });
+      },
+    });
+
+    assert.ok(
+      tops.some((top) => top < 1000 && top > 0),
+      'the list was scrolled up a little at some look',
+    );
+    assert.equal(tops.at(-1), 1000, 'and ended at the bottom');
   });
 
   it('opens the side panel when it is closed, reads the list, and closes it again', async () => {
