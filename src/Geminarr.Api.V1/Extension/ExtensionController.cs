@@ -36,6 +36,10 @@ public sealed partial class ExtensionController : ControllerBase
     [LoggerMessage(Level = LogLevel.Warning, Message = "The page of the assistant is not what the extension knows (step: {Step}).")]
     private partial void LogBroken(string step);
 
+    // A conversation that shows no turn, and what its page looked like (ADR 0031): counts and booleans only.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A conversation shows no turn (page moved: {Moved}; {Elements} turn elements, {Turns} with a text; account shown: {SignedIn}).")]
+    private partial void LogNoTurn(bool? moved, int? elements, int? turns, bool? signedIn);
+
     // How a conversation was read, in one of three words of ours: the whole of it, its end only (it joined what Geminarr holds), or an end that did not join (the whole is asked for next). Never what it said.
     [LoggerMessage(Level = LogLevel.Information, Message = "A conversation was read ({How}).")]
     private partial void LogConversation(string how);
@@ -74,7 +78,11 @@ public sealed partial class ExtensionController : ControllerBase
         var result = await _service.HandleAsync(request ?? new ExtensionPushRequest(null, null, null, null, null, null, null), cancellationToken);
         if (result.Accepted)
         {
-            if (request is { Kind: "broken", Step: { } step })
+            if (request is { Kind: "broken", Step: ExtensionBrokenSteps.Turns, Facts: { } facts })
+            {
+                LogNoTurn(facts.Moved, facts.Elements, facts.Turns, facts.SignedIn);
+            }
+            else if (request is { Kind: "broken", Step: { } step })
             {
                 LogBroken(step);
             }

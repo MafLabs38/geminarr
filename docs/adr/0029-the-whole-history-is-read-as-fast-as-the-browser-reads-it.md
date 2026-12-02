@@ -1,6 +1,6 @@
 # 0029 — The whole history is read, as fast as the browser reads it
 
-- **Status**: proposed (accepted when the pull request that carries it is merged)
+- **Status**: accepted; its "25 windows an answer" bound is amended by [0031](0031-at-most-three-pages-are-open-at-once.md) (three pages at once)
 - **Date**: 2026-12-01
 - **Spec**: D-37 (supersedes the pace and the bounds of [0024](0024-the-history-is-walked-slowly-and-its-end-is-told-by-the-list.md); SPEC §6.3, §6.4)
 
