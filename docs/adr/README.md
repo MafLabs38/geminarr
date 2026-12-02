@@ -35,6 +35,7 @@ An accepted ADR is never edited to change its decision: a new ADR supersedes it.
 | [0028](0028-the-review-agents-come-from-review-kit-and-follow-its-rules.md) | The review agents come from review-kit and follow its rules | D-36 |
 | [0029](0029-the-whole-history-is-read-as-fast-as-the-browser-reads-it.md) | The whole history is read, as fast as the browser reads it | D-37 |
 | [0030](0030-the-reader-opens-the-side-panel-and-the-browser-takes-its-new-versions.md) | The reader opens the side panel it needs, and the browser takes its new versions | D-38 |
+| [0031](0031-at-most-three-pages-are-open-at-once.md) | At most three pages of the assistant are open at once | D-39 |
 
 ## Template
 
