@@ -22,8 +22,14 @@ const ID_IN_LINK = /\/app\/([A-Za-z0-9_-]{1,64})$/;
 const SCROLL_MS = 1500;
 // The list of conversations fills in a few seconds after the account shows (two to five, seen on the real page): until a first conversation shows, the list is waited for this long, and only then is an empty list believed.
 const LIST_FIRST_MS = 30 * 1000;
-// The end of the list is when this many scrolls in a row brought nothing: one scroll that brought nothing may be a page that was slow to answer.
-const LIST_STEADY_LOOKS = 3;
+// The end of the list is when this many scrolls in a row brought nothing: a page that brings its older conversations in batches of twenty can take several seconds for one (a list of 663 came as 403, 463, 543 or 643 when
+// three looks, 4.5 s, were enough to call it the end), so the end is believed after about seventeen quiet seconds (ten looks, the pauses of the nudge included).
+const LIST_STEADY_LOOKS = 10;
+// After this many quiet looks, the list is nudged at each look: scrolled up by this much, and down again after a short pause. A page that brings a batch in when the end of its list shows does it again only when the end
+// shows again, and scrolling to a bottom that is already the bottom shows nothing again.
+const LIST_NUDGE_FROM = 2;
+const LIST_NUDGE_PX = 400;
+const LIST_NUDGE_MS = 250;
 // The list is read for this long at most, whatever its length: the worker closes a page after fifteen minutes (TAB_LIFETIME_MS). A list that was not read to its end in that time is sent as it is, and said not to be complete.
 const LIST_READ_MS = 14 * 60 * 1000;
 // The most conversations that Geminarr takes in one list: what one request holds (ExtensionService.MaxPushedItems), not a bound on the history. A longer list is cut here, the most recent first, and said not to be complete:
@@ -144,6 +150,11 @@ async function scrollToTheEnd(scroller, panel) {
     const links = conversationLinks();
     // The panel may have been drawn again since it was opened: the element that scrolls the list is asked for again.
     const target = scrollerOfTheList() ?? scroller;
+    if (steady >= LIST_NUDGE_FROM) {
+      target.scrollTop = Math.max(0, target.scrollHeight - LIST_NUDGE_PX);
+      await wait(LIST_NUDGE_MS);
+      spent += LIST_NUDGE_MS;
+    }
     target.scrollTop = target.scrollHeight;
     links.at(-1)?.link.scrollIntoView?.({ block: 'end' });
     report.scrolls++;
