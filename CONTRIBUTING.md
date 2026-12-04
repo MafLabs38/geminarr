@@ -24,7 +24,7 @@ Direct pushes to `main` and `develop` are blocked for everyone. One vertical (a 
 - **Zero warnings.** The SonarQube rules run in the build and in ESLint, so `dotnet build` and `yarn lint` already say what the quality gate will say. Fix a smell rather than silence it; a justified exception is documented where it is made.
 - Tests at the right level of the pyramid ([TESTING.md](docs/TESTING.md)); the reader against synthetic fixtures, never the network.
 - Documentation updates (spec, ADR when a decision is made).
-- A self-review with the review agents of review-kit (tests, quality, spec, security, architecture; ADR 0028): run the `review-vertical` skill before opening the PR, and answer every finding of the pipeline's agents in the PR's *Review* section and in `docs/review-decisions/<pr>.md` (three levels: fixed, declined with a reason, or — for a serious finding — accepted by the maintainer; [the register](docs/review-decisions/README.md)).
+- A self-review with the review agents of review-kit (ADR 0028): run the `review-vertical` skill before opening the PR, and answer every finding of the pipeline's agents in the PR's *Review* section and in `docs/review-decisions/<pr>.md` (three levels: fixed, declined with a reason, or — for a serious finding — accepted by the maintainer; [the register](docs/review-decisions/README.md)).
 
 ## Development setup
 
