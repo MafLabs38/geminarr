@@ -33,7 +33,7 @@
 - [ ] No secrets or credentials are committed
 
 ## Review
-<!-- Filled by the `review-vertical` skill with the `review-triage` protocol (ADR 0010): one table, per finding of the five agents, of CodeQL and of SonarQube:
+<!-- Filled by the `review-vertical` skill with the `review-triage` protocol (ADR 0010): one table, per finding of the agents, of CodeQL and of SonarQube:
      the agent, the level it gave, the answer (fixed / declined / deferred) and the reason. A blocker, critical, high or major finding that is not fixed
      needs the maintainer's comment (cited in `docs/review-decisions/<pr>.md`). An architecture verdict of "no" blocks the PR. -->
 
