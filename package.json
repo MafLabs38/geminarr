@@ -62,5 +62,14 @@
     "typescript-eslint": "8.72.1",
     "vite": "8.3.5",
     "vitest": "5.1.0"
+  },
+  "resolutions": {
+    "**/@eslint/config-array/minimatch": "11.0.13",
+    "**/@stryker-mutator/core/minimatch": "11.0.13",
+    "**/@typescript-eslint/typescript-estree/minimatch": "11.0.13",
+    "**/eslint-plugin-sonarjs/minimatch": "11.0.13",
+    "**/eslint/minimatch": "11.0.13",
+    "**/typed-rest-client/qs": "6.16.1",
+    "**/cross-spawn": "7.1.1"
   }
 }
