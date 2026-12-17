@@ -97,7 +97,11 @@ export default function AccountsTable({ canForget = false }: Readonly<{ canForge
               <th scope="col">{translate('AccountWaiting')}</th>
               <th scope="col">{translate('AccountConversations')}</th>
               <th scope="col">{translate('AccountLastRead')}</th>
-              {canForget && <th scope="col" />}
+              {canForget && (
+                <th scope="col">
+                  <span className={styles.visuallyHidden}>{translate('AccountActions')}</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>

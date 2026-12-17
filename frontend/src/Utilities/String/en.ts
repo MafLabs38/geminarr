@@ -157,6 +157,7 @@ const en = {
   NoAccountsYet: 'No account has been signed in yet.',
   AccountMachine: 'Machine',
   AccountState: 'State',
+  AccountActions: 'Actions',
   AccountLastRead: 'Last read',
   AccountWaiting: 'Waiting for Mnemarr',
   AccountConversations: 'Conversations',

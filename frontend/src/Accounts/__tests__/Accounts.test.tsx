@@ -73,6 +73,8 @@ describe('the accounts that are known', () => {
     renderAt(<AccountsTable canForget />);
 
     await screen.findByRole('table');
+    // The column of the buttons has a name for a screen reader (an empty header is an accessibility violation).
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
     expect(within(rowOf('geminarr-demo')).queryByRole('button', { name: 'Forget' })).not.toBeInTheDocument();
     await userEvent.click(within(rowOf('geminarr-john-roe')).getByRole('button', { name: 'Forget' }));
     expect(forgotten).not.toHaveBeenCalled();
