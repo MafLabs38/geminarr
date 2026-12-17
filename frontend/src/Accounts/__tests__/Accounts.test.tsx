@@ -81,6 +81,13 @@ describe('the accounts that are known', () => {
     await waitFor(() => expect(forgotten).toHaveBeenCalledOnce());
   });
 
+  it('names the column of the actions, so that no header of the table is empty', async () => {
+    serveApi({ 'GET /accounts': () => ({ accounts: [activeAccount] }) });
+    renderAt(<AccountsTable canForget />);
+
+    expect(await screen.findByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+  });
+
   it('can be given up before it is done', async () => {
     const forgotten = vi.fn();
     serveApi({

@@ -158,6 +158,7 @@ const en = {
   AccountMachine: 'Machine',
   AccountState: 'State',
   AccountLastRead: 'Last read',
+  AccountActions: 'Actions',
   AccountWaiting: 'Waiting for Mnemarr',
   AccountConversations: 'Conversations',
   AccountSignedIn: 'Signed in',
