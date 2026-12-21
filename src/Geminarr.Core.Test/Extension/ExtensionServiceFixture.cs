@@ -31,8 +31,8 @@ public sealed class ExtensionServiceFixture : IDisposable
         _workspace.Dispose();
     }
 
-    private ExtensionService Subject(ReaderKind kind = ReaderKind.Web, int maxOpen = 5, int maxListed = 40, int roundMinutes = 15, int backfill = 10, int historyMinutes = 1) =>
-        new(_inbox, _conversations, _outbox, _trigger, Options.Of(new ReaderOptions { Kind = kind, MaxOpenPerPass = maxOpen, MaxListed = maxListed, BackfillPerPass = backfill }), Options.Of(new ExtensionOptions { RoundMinutes = roundMinutes, HistoryRoundMinutes = historyMinutes }), _clock);
+    private ExtensionService Subject(ReaderKind kind = ReaderKind.Web, int maxOpen = 5, int maxListed = 40, int roundMinutes = 15, int backfill = 10, int historyMinutes = 1, int? testSeconds = null) =>
+        new(_inbox, _conversations, _outbox, _trigger, Options.Of(new ReaderOptions { Kind = kind, MaxOpenPerPass = maxOpen, MaxListed = maxListed, BackfillPerPass = backfill }), Options.Of(new ExtensionOptions { RoundMinutes = roundMinutes, HistoryRoundMinutes = historyMinutes, TestRoundSeconds = testSeconds }), _clock);
 
     private static PushedItem Item(string? id, string? title = "T") => new(id, title);
 
@@ -746,6 +746,20 @@ public sealed class ExtensionServiceFixture : IDisposable
     }
 
     private static ExtensionPushRequest Listen() => new("listen", null, null, null, null, null, "1.0.0");
+
+    [Fact]
+    public async Task should_ask_for_a_round_after_the_seconds_of_a_test_stack_and_hold_a_waiting_request_no_longer()
+    {
+        var subject = Subject(testSeconds: 5);
+        subject.Handle(new ExtensionPushRequest("state", true, null, null, null, null, "1.0.0"));
+        var waiting = subject.HandleAsync(Listen(), TestContext.Current.CancellationToken);
+        waiting.IsCompleted.Should().BeFalse("the interval is not over");
+
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        var answer = await waiting.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        answer.Round.Should().BeTrue("the request is held for the interval of the rounds, not for longer");
+    }
 
     [Fact]
     public async Task should_answer_a_request_that_waits_at_once_when_the_operator_asks_for_a_sign_out_while_it_waits()

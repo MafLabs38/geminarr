@@ -66,4 +66,4 @@ yarn test --coverage
 
 `.data/` is ignored by Git, and so are `.spike/` and `.profile/` (spikes: a signed-in session and real conversations live there, on disk and not in `/tmp`; delete them when the spike's result is written down).
 
-End-to-end tests run against an instance of the image: `docker compose -f tests/e2e/stack/docker-compose.yml up -d --build`, then `yarn e2e --grep @smoke --workers=1` (stop the stack with `down -v`).
+End-to-end tests run against an instance of the image: `docker compose -f tests/e2e/stack/docker-compose.yml up -d --build`, then `yarn e2e --grep @smoke --workers=1` (stop the stack with `down -v`). That includes the journey, which takes about fifteen minutes: add `--project=chromium --project=firefox` to leave it out, as the pipeline does on a pull request into `develop`. To run it in the pipeline on a branch: `gh workflow run ci.yml --ref <branch>`.

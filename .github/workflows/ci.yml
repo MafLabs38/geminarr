@@ -107,7 +107,10 @@ jobs:
   e2e-smoke:
     name: e2e-smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    env:
+      JOURNEY: ${{ github.base_ref == 'main' || github.event_name == 'workflow_dispatch' }}
+    # The budget of the job: ten minutes without the journey.
+    timeout-minutes: ${{ (github.base_ref == 'main' || github.event_name == 'workflow_dispatch') && 30 || 10 }}
     needs: [test-backend, test-frontend]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -129,7 +132,11 @@ jobs:
           user=$(docker inspect --format '{{.Config.User}}' "$container")
           echo "user: $user"
           test -n "$user" && test "$user" != "0" && test "$user" != "root"
-      - run: yarn e2e --grep @smoke
+      # The journey drives the real extension round after round (about fifteen minutes): it runs on a release pull request (into main) and on demand, not at every push (ADR 0032).
+      - if: env.JOURNEY == 'true'
+        run: yarn e2e --grep @smoke
+      - if: env.JOURNEY != 'true'
+        run: yarn e2e --grep @smoke --project=chromium --project=firefox
       - if: failure()
         run: docker compose -f tests/e2e/stack/docker-compose.yml logs
       - if: always()

@@ -29,6 +29,12 @@ public sealed class ExtensionOptions
     /// the last conversations were read, and no sooner than this (ADR 0029). At most <see cref="RoundMinutes"/>.
     /// </summary>
     public int HistoryRoundMinutes { get; set; } = 1;
+
+    /// <summary>
+    /// For a test stack only: the seconds between two rounds, which then replace both intervals above, so that a test does not wait for minutes. Never with a real account: the assistant would be read without a pause.
+    /// Not set by default.
+    /// </summary>
+    public int? TestRoundSeconds { get; set; }
 }
 
 public sealed class ExtensionOptionsValidator : IValidateOptions<ExtensionOptions>
@@ -58,6 +64,11 @@ public sealed class ExtensionOptionsValidator : IValidateOptions<ExtensionOption
         if (options.RoundMinutes >= options.SilentAfterMinutes)
         {
             return ValidateOptionsResult.Fail("Extension:RoundMinutes (GEMINARR__EXTENSION__ROUNDMINUTES) must be below Extension:SilentAfterMinutes (GEMINARR__EXTENSION__SILENTAFTERMINUTES): otherwise the reader is silent between two rounds.");
+        }
+
+        if (options.TestRoundSeconds is < 2 or > 60)
+        {
+            return ValidateOptionsResult.Fail("Extension:TestRoundSeconds (GEMINARR__EXTENSION__TESTROUNDSECONDS), for a test stack only, must be between 2 and 60, or not set.");
         }
 
         return string.IsNullOrWhiteSpace(options.PackageFolder)
