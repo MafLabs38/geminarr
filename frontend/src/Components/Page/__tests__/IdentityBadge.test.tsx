@@ -32,8 +32,9 @@ describe('IdentityBadge', () => {
     stubApi({ '/identity': product, '/system/status': statusOf('1.2.3') });
     const { container } = renderAt(<IdentityBadge />);
 
-    expect(await screen.findByText('Geminarr')).toHaveStyle({ color: 'var(--accent)' });
-    expect(await screen.findByText('v1.2.3')).toHaveStyle({ color: 'var(--accent)' });
+    // The inline value is read, not the computed one: jsdom 31 resolves an undefined var() to black (the stylesheet is not loaded here).
+    expect((await screen.findByText('Geminarr')).style.color).toBe('var(--accent)');
+    expect((await screen.findByText('v1.2.3')).style.color).toBe('var(--accent)');
     expect(container.querySelector('svg')).toBeInTheDocument();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
@@ -45,7 +46,7 @@ describe('IdentityBadge', () => {
     const name = await screen.findByText('Example Lab');
     expect(name).toHaveStyle({ color: '#3ee0c5' });
     expect(screen.getByRole('img', { name: 'Example Lab' })).toHaveAttribute('src', '/api/v1/identity/logo?v=abc');
-    expect(await screen.findByText('v0.6.1')).toHaveStyle({ color: 'var(--inkMuted)' });
+    expect((await screen.findByText('v0.6.1')).style.color).toBe('var(--inkMuted)');
     expect(name.closest('div')).toHaveAttribute('title', 'Example Lab');
   });
 
