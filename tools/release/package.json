@@ -15,5 +15,10 @@
   },
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
+  },
+  "resolutions": {
+    "glob": "14.0.9",
+    "minimatch": "11.0.13",
+    "tar": "8.1.9"
   }
 }
