@@ -24,5 +24,5 @@ The maintainer decided that such a test is not to be run at every push (2026-12-
 
 ## Consequences
 
-- A change that breaks the journey is seen on the release pull request, not on its own pull request. Nothing broken is published, but the correction comes later.
+- A change that breaks the journey is seen on the release pull request, not on its own pull request. Nothing broken is published, but the correction comes later. This holds because `main` takes a release through a pull request only (the branch rules): a release made another way would need the journey on that way.
 - A change to the reader is checked with `gh workflow run ci.yml --ref <branch>`, or locally, before it is presented.

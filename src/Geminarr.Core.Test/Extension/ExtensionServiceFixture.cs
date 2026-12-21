@@ -748,6 +748,19 @@ public sealed class ExtensionServiceFixture : IDisposable
     private static ExtensionPushRequest Listen() => new("listen", null, null, null, null, null, "1.0.0");
 
     [Fact]
+    public void should_keep_the_seconds_of_a_test_stack_while_the_history_is_walked()
+    {
+        var subject = Subject(testSeconds: 5);
+        subject.Handle(new ExtensionPushRequest("state", true, null, null, null, null, "1.0.0"));
+        _inbox.WalkingHistory = true;
+
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        var answer = subject.Handle(new ExtensionPushRequest("hello", null, null, null, null, null, "1.0.0"));
+
+        answer.Round.Should().BeTrue("the pace of the history, a minute, is replaced too");
+    }
+
+    [Fact]
     public async Task should_ask_for_a_round_after_the_seconds_of_a_test_stack_and_hold_a_waiting_request_no_longer()
     {
         var subject = Subject(testSeconds: 5);

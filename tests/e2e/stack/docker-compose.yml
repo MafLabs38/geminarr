@@ -190,7 +190,6 @@ services:
       GEMINARR__EXTENSION__TOKENFILE: /run/extension-token
       GEMINARR__EXTENSION__PACKAGEFOLDER: /extension
       # A round every five seconds (fifteen minutes by default), so that a test does not wait for conversations that were added. A test-only setting.
-      GEMINARR__EXTENSION__ROUNDMINUTES: '1'
       GEMINARR__EXTENSION__TESTROUNDSECONDS: '5'
       GEMINARR__BROWSER__DESKTOPURL: http://127.0.0.1:3000
       # Test only: the two probes listen off the loopback (they show the egress guard).
