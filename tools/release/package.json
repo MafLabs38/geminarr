@@ -5,7 +5,7 @@
   "description": "semantic-release, alone: only the release job installs it (docs/releasing.md)",
   "license": "GPL-3.0-or-later",
   "engines": {
-    "node": ">=22.14"
+    "node": ">=26.13"
   },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "13.0.1",

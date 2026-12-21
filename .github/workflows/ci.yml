@@ -22,6 +22,8 @@ concurrency:
 
 env:
   NODE_VERSION: "22"
+  # semantic-release 26 asks for Node >=26.13 (its engines): the two jobs that install tools/release run on it, the rest of the pipeline stays on NODE_VERSION.
+  RELEASE_NODE_VERSION: "26"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
@@ -242,7 +244,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
       - run: yarn install --frozen-lockfile --ignore-scripts
         working-directory: tools/release
       - run: yarn test
@@ -278,7 +280,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           # No package cache either: a cache entry written by an earlier job of the push would be restored here, in the job that can write.
           # Stated, because setup-node may turn the cache on by itself when package.json declares a package manager.
           package-manager-cache: false
