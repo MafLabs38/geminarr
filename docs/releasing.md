@@ -104,3 +104,9 @@ yarn semantic-release --dry-run --no-ci --branches develop
 prints the version it would choose and the notes, and publishes nothing.
 
 semantic-release only counts the tags that are reachable from the branch it runs on. Release tags sit on the merge commits of `main`, which are never merged back into `develop`: once a first release exists, a dry run on `develop` counts from `v0.0.0` again and over-reports. To preview the next release, run it on a throwaway branch cut from `origin/main` with `origin/develop` merged in.
+
+## Forced versions in the release tooling
+
+`tools/release/package.json` forces `glob`, `minimatch` and `tar` to versions that fix their security alerts. `tar` is forced to a major (8) above what the npm plugin of semantic-release declares (`^7`), so `yarn install` prints an "incompatible with requested version" warning. The npm plugin is not in `.releaserc.json` (nothing is published to npm), so the forced `tar` is not exercised by a release. If the npm plugin is ever added, run a dry run (above) first, and drop the `tar` resolution if it breaks.
+
+A release that stops with `405: Repository rule violations found ... required status checks are expected` has not failed in the tooling: the checks of the merge commit had not all reported yet. Retry it once they have.
