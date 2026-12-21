@@ -17,7 +17,6 @@
 | Unit        | xUnit v3, NSubstitute, AwesomeAssertions, `FakeTimeProvider`                 | Vitest, Testing Library                                                          |
 | Integration | `WebApplicationFactory<Program>` over the real host (`Category=Integration`) | —                                                                                |
 | E2E         | —                                                                            | Playwright (Chromium and Firefox) with `@axe-core/playwright`, against the image |
-| Mutation    | Stryker.NET on `Geminarr.Core`                                               | StrykerJS                                                                        |
 
 ## 3. What is specific to Geminarr
 
