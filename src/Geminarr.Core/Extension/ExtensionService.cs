@@ -92,7 +92,8 @@ public sealed partial class ExtensionService
 
         try
         {
-            await Task.WhenAny(wake, Task.Delay(ListenFor, _clock, cancellationToken));
+            // A request is never held past the next round: only a test stack has rounds shorter than the wait.
+            await Task.WhenAny(wake, Task.Delay(roundEvery < ListenFor ? roundEvery : ListenFor, _clock, cancellationToken));
         }
         catch (OperationCanceledException)
         {
@@ -148,8 +149,16 @@ public sealed partial class ExtensionService
     /// How long between two rounds: short while the history is walked (the last list had conversations that were never read, and some were asked for), so that the next of them are asked for as soon as the extension has read
     /// the last ones (it opens no list while a page of its own is open); the usual pace otherwise (ADR 0029).
     /// </summary>
-    private TimeSpan RoundEvery() =>
-        TimeSpan.FromMinutes(_inbox.WalkingHistory && !_inbox.Disconnected ? _options.Value.HistoryRoundMinutes : _options.Value.RoundMinutes);
+    private TimeSpan RoundEvery()
+    {
+        var options = _options.Value;
+        if (options.TestRoundSeconds is { } seconds)
+        {
+            return TimeSpan.FromSeconds(seconds);
+        }
+
+        return TimeSpan.FromMinutes(_inbox.WalkingHistory && !_inbox.Disconnected ? options.HistoryRoundMinutes : options.RoundMinutes);
+    }
 
     /// <summary>The labels of the account button of the page, as many as the page has links to it and no more than a few: what they say is read by <see cref="AccountLabel"/>, which bounds each of them.</summary>
     private static IReadOnlyList<string?> Labels(ExtensionPushRequest request) => request.Labels is { } labels ? [.. labels.Take(MaxLabels)] : [];

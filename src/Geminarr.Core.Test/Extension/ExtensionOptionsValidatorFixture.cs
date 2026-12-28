@@ -107,5 +107,24 @@ public sealed class ExtensionOptionsValidatorFixture
     {
         Validate(new ExtensionOptions { HistoryRoundMinutes = minutes, RoundMinutes = 15 }).Succeeded.Should().BeTrue();
     }
-}
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(61)]
+    public void should_refuse_rounds_of_a_test_stack_that_are_not_between_two_seconds_and_a_minute(int seconds)
+    {
+        var result = Validate(new ExtensionOptions { TestRoundSeconds = seconds });
+
+        result.Failed.Should().BeTrue();
+        result.FailureMessage.Should().Contain("GEMINARR__EXTENSION__TESTROUNDSECONDS");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(2)]
+    [InlineData(60)]
+    public void should_accept_rounds_of_a_test_stack_up_to_a_minute_and_none(int? seconds)
+    {
+        Validate(new ExtensionOptions { TestRoundSeconds = seconds }).Succeeded.Should().BeTrue();
+    }
+}
