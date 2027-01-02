@@ -45,7 +45,7 @@ function sourceFiles(folder, version, origin) {
         text = text.replace(/"version": "[^"]*"/, `"version": "${version}"`);
       data = Buffer.from(text);
     }
-    return { name: Buffer.from(relative(folder, path).split('\\').join('/')), data };
+    return { name: Buffer.from(relative(folder, path).replaceAll('\\', '/')), data };
   });
 }
 
