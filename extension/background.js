@@ -205,9 +205,8 @@ async function doSignOut() {
 /** Loads again the tabs of the assistant that are open (a host permission is all that finding them takes): what they show comes from before the cookies were deleted. */
 async function reloadAssistantTabs() {
   try {
-    for (const tab of await chrome.tabs.query({ url: `${ORIGIN}/*` })) {
-      if (typeof tab.id === 'number') await chrome.tabs.reload(tab.id);
-    }
+    const tabs = await chrome.tabs.query({ url: `${ORIGIN}/*` });
+    await Promise.all(tabs.filter((tab) => typeof tab.id === 'number').map((tab) => chrome.tabs.reload(tab.id)));
   } catch {
     // A tab that is gone, or a browser that refuses: the round that follows says what the page shows.
   }
@@ -262,10 +261,10 @@ async function hello() {
 
 async function sweep() {
   const everything = await chrome.storage.session.get(null);
-  for (const [key, since] of Object.entries(everything)) {
-    if (key.startsWith(WORK_TAB_PREFIX) && Date.now() - since > TAB_LIFETIME_MS)
-      await closeTab(Number(key.slice(WORK_TAB_PREFIX.length)));
-  }
+  const expired = Object.entries(everything).filter(
+    ([key, since]) => key.startsWith(WORK_TAB_PREFIX) && Date.now() - since > TAB_LIFETIME_MS,
+  );
+  await Promise.all(expired.map(([key]) => closeTab(Number(key.slice(WORK_TAB_PREFIX.length)))));
 }
 
 /** Whether the page was opened before the cookies were deleted: what it read is the session that was just ended, and is not handed over. */
