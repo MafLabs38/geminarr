@@ -139,7 +139,7 @@ async function waitForAFreeSlot(until) {
   // The time of the answer counts whether a slot is free or not: a run of fast pages must not go past it either.
   while (Date.now() <= until) {
     if ((await countWorkTabs()) < MAX_OPEN_PAGES) return true;
-    await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+    await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS)); // NOSONAR S9382: a poll: a slot is looked at again after a pause
   }
   return false;
 }
@@ -205,9 +205,8 @@ async function doSignOut() {
 /** Loads again the tabs of the assistant that are open (a host permission is all that finding them takes): what they show comes from before the cookies were deleted. */
 async function reloadAssistantTabs() {
   try {
-    for (const tab of await chrome.tabs.query({ url: `${ORIGIN}/*` })) {
-      if (typeof tab.id === 'number') await chrome.tabs.reload(tab.id);
-    }
+    const tabs = await chrome.tabs.query({ url: `${ORIGIN}/*` });
+    await Promise.all(tabs.filter((tab) => typeof tab.id === 'number').map((tab) => chrome.tabs.reload(tab.id)));
   } catch {
     // A tab that is gone, or a browser that refuses: the round that follows says what the page shows.
   }
@@ -236,11 +235,13 @@ async function listen() {
   if (listening) return;
   listening = true;
   try {
-    while (await settings()) {
+    for (;;) {
+      const configured = await settings(); // NOSONAR S9382: the long request is sequential on purpose: one request open at a time, the next starts when it came back
+      if (!configured) break;
       const began = Date.now();
-      const answer = await push({ kind: 'listen' }, LISTEN_TIMEOUT_MS);
+      const answer = await push({ kind: 'listen' }, LISTEN_TIMEOUT_MS); // NOSONAR S9382: the long request is sequential on purpose: one request open at a time
       try {
-        await actOn(answer);
+        await actOn(answer); // NOSONAR S9382: what an answer asks is done before the next request is made
       } catch {
         // What was asked could not be done (the browser refused): the loop goes on, and Geminarr asks again.
       }
@@ -248,7 +249,7 @@ async function listen() {
       let pause = 0;
       if (answer === null) pause = LISTEN_RETRY_MS;
       else if (!ordered && Date.now() - began < LISTEN_PAUSE_MS) pause = LISTEN_PAUSE_MS;
-      if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause));
+      if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause)); // NOSONAR S9382: the pause between two requests is the point of the loop
     }
   } finally {
     listening = false;
@@ -262,10 +263,10 @@ async function hello() {
 
 async function sweep() {
   const everything = await chrome.storage.session.get(null);
-  for (const [key, since] of Object.entries(everything)) {
-    if (key.startsWith(WORK_TAB_PREFIX) && Date.now() - since > TAB_LIFETIME_MS)
-      await closeTab(Number(key.slice(WORK_TAB_PREFIX.length)));
-  }
+  const expired = Object.entries(everything).filter(
+    ([key, since]) => key.startsWith(WORK_TAB_PREFIX) && Date.now() - since > TAB_LIFETIME_MS,
+  );
+  await Promise.all(expired.map(([key]) => closeTab(Number(key.slice(WORK_TAB_PREFIX.length)))));
 }
 
 /** Whether the page was opened before the cookies were deleted: what it read is the session that was just ended, and is not handed over. */
@@ -317,7 +318,7 @@ async function openThePagesOf(ids, anchored, sender) {
     for (const [index, id] of ids.entries()) {
       if (index > 0) await pauseBetweenOpens();
       if (!(await waitForAFreeSlot(began + ANSWER_OPEN_MS)) || (await signedOutSince(began))) return;
-      await openConversation(id, anchored.has(id));
+      await openConversation(id, anchored.has(id)); // NOSONAR S9382: in order and paced on purpose: a few pages at a time, a slot free each time (MAX_OPEN_PAGES)
     }
   } finally {
     openingPages = false;

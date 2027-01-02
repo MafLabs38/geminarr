@@ -76,7 +76,7 @@ async function whoIsSignedIn() {
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
     if (document.querySelector(SELECTORS.signedIn)) return 'in';
     if (i >= SIGNED_OUT_POLLS && document.querySelector(SELECTORS.signedOut)) return 'out';
-    await wait(POLL_MS);
+    await wait(POLL_MS); // NOSONAR S9382: a poll: each look at the page waits for the page to change
   }
   return 'unknown';
 }
@@ -105,7 +105,7 @@ async function openSidePanel() {
       button.click();
       return 'opened';
     }
-    await wait(POLL_MS);
+    await wait(POLL_MS); // NOSONAR S9382: a poll: each look at the page waits for the page to change
   }
   return document.querySelector(SELECTORS.sidePanel) ? 'closed' : 'missing';
 }
@@ -119,7 +119,7 @@ async function listThatScrolls() {
   for (let i = 0; i < MAX_PAGE_POLLS; i++) {
     const found = scrollerOfTheList();
     if (found) return found;
-    await wait(POLL_MS);
+    await wait(POLL_MS); // NOSONAR S9382: a poll: each look at the page waits for the page to change
   }
   return null;
 }
@@ -140,7 +140,7 @@ async function scrollToTheEnd(scroller, panel) {
   };
   let spent = 0;
   while (conversationLinks().length === 0 && spent < LIST_FIRST_MS) {
-    await wait(POLL_MS);
+    await wait(POLL_MS); // NOSONAR S9382: a poll: each look at the list waits for the list to grow
     spent += POLL_MS;
   }
   if (conversationLinks().length === 0) return { ...report, ended: 'empty' };
@@ -152,13 +152,13 @@ async function scrollToTheEnd(scroller, panel) {
     const target = scrollerOfTheList() ?? scroller;
     if (steady >= LIST_NUDGE_FROM) {
       target.scrollTop = Math.max(0, target.scrollHeight - LIST_NUDGE_PX);
-      await wait(LIST_NUDGE_MS);
+      await wait(LIST_NUDGE_MS); // NOSONAR S9382: the scroll is paced: each step waits for the page to load what it scrolled to
       spent += LIST_NUDGE_MS;
     }
     target.scrollTop = target.scrollHeight;
     links.at(-1)?.link.scrollIntoView?.({ block: 'end' });
     report.scrolls++;
-    await wait(SCROLL_MS);
+    await wait(SCROLL_MS); // NOSONAR S9382: the scroll is paced: each step waits for the page to load what it scrolled to
     spent += SCROLL_MS;
     steady = conversationLinks().length === links.length ? steady + 1 : 0;
   }
